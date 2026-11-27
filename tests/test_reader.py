@@ -407,3 +407,59 @@ def test_fetches_focus_content_when_feed_has_none(monkeypatch: pytest.MonkeyPatc
         assert view.children[0].query_one("Label")
 
     run_focus_reader(monkeypatch, focus, body, page=[focus, *_answers(2)], full=full)
+
+def test_reader_renders_once_when_entering_from_feed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """从推荐进来时不预渲染：等回答列表回来一次性画，避免闪两次。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui import reader as reader_mod
+    from zhtui.ui.reader import ReaderScreen
+
+    focus = Answer(
+        aid="focus9",
+        qid="123",
+        author=Author(name="我点的"),
+        content_html="<p>置顶正文</p>",
+        votes=3,
+    )
+    calls: list[str] = []
+
+    def spy_fill(self, select=None):
+        calls.append("fill")
+        return original_fill(self, select)
+
+    original_fill = ReaderScreen.fill_answers
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([], None)
+    )
+    monkeypatch.setattr(
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, offset=0, limit=10: (
+            Question(qid="123", title="问题", answer_count=5),
+            [focus, *_answers(2)],
+            False,
+        ),
+    )
+    monkeypatch.setattr(ReaderScreen, "fill_answers", spy_fill)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            app.push_screen(ReaderScreen("123", "问题", focus=focus))
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#answers").children:
+                        break
+                except Exception:
+                    continue
+            await asyncio.sleep(0.2)
+            await pilot.pause()
+            view = app.screen.query_one("#answers")
+            assert len(view.children) == 3
+            assert "置顶正文" in view.children[0].query_one("Label").content.plain
+
+    asyncio.run(go())
+    assert calls == ["fill"], f"只该渲染一次，实际 {calls}"

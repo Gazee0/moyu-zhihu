@@ -59,13 +59,9 @@ class ReaderScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
-        if self.focus:
-            # 先把你点的那条立刻放上去（不用等接口），其余回答后台加载
-            self.answers = [self.focus]
-            self.expanded.add(self.focus.aid)
-            self.render_question()
-            self.fill_answers(select=0)
-            self.set_status("加载中…")
+        # 不预填：从推荐点进来时也等回答列表拉完再一次性渲染，
+        # 避免"先画置顶那条、接口回来又刷一遍"的闪动
+        self.set_status("加载中…")
         self.load_answers(0)
 
     # ---- 数据 ----
@@ -268,6 +264,9 @@ class ReaderScreen(Screen):
     def fail(self, message: str) -> None:
         self.busy = False
         self.set_status(message, error=True)
+        if not self.answers:
+            # 加载失败时至少把问题标题显示出来，别整页空白
+            self.render_question()
 
     # ---- 交互 ----
 
