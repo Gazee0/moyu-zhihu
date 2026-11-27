@@ -49,8 +49,31 @@ def link_style(url: str) -> Style:
     return Style(underline=True, link=url, meta={"@click": f"app.open_url({url!r})"})
 
 
+def _without_bold(style: Style) -> Style:
+    """去掉加粗，保留颜色/斜体/下划线/链接等其它装饰。"""
+    if not style.bold:
+        return style
+    return Style(
+        color=style.color,
+        bgcolor=style.bgcolor,
+        dim=style.dim,
+        italic=style.italic,
+        underline=style.underline,
+        blink=style.blink,
+        reverse=style.reverse,
+        conceal=style.conceal,
+        strike=style.strike,
+        underline2=style.underline2,
+        frame=style.frame,
+        encircle=style.encircle,
+        overline=style.overline,
+        link=style.link,
+        meta=style.meta,
+    )
+
+
 class _Renderer(HTMLParser):
-    def __init__(self, *, show_images: bool = False) -> None:
+    def __init__(self, *, show_images: bool = False, emphasize: bool = True) -> None:
         super().__init__(convert_charrefs=True)
         self.text = Text()
         self.stack: list[tuple[str, Style]] = []
@@ -60,6 +83,7 @@ class _Renderer(HTMLParser):
         self.math_stack: list[bool] = []
         self.video_stack: list[bool] = []
         self.show_images = show_images
+        self.emphasize = emphasize
         self.image_index = 0
 
     # ---- 基础操作 ----
@@ -137,7 +161,7 @@ class _Renderer(HTMLParser):
 
         if tag in HEADING:
             self._newline(2)
-            self._push(tag, Style(bold=True))
+            self._push(tag, Style(bold=True) if self.emphasize else Style())
         elif tag in BLOCK:
             self._newline(2)
         elif tag == "br":
@@ -171,7 +195,11 @@ class _Renderer(HTMLParser):
         elif tag == "img":
             self._image(a)
         elif tag in INLINE:
-            self._push(tag, INLINE[tag])
+            style = INLINE[tag]
+            if not self.emphasize:
+                # code 用 dim 保留一点区分，其余去掉加粗
+                style = Style(dim=True) if tag == "code" else _without_bold(style)
+            self._push(tag, style)
 
     def _image(self, attrs: dict) -> None:
         tex = attrs.get("alt") if attrs.get("eeimg") else None
@@ -234,8 +262,13 @@ class _Renderer(HTMLParser):
         self._write(data)
 
 
-def render(html: str, *, show_images: bool = False) -> Text:
-    parser = _Renderer(show_images=show_images)
+def render(html: str, *, show_images: bool = False, emphasize: bool = True) -> Text:
+    """把知乎富文本 HTML 转成 Text。
+
+    `emphasize=False` 时不再给 b/strong/code/标题加粗：列表卡片里正文要和折叠态
+    保持一致的字重，避免一按空格就整段变粗。
+    """
+    parser = _Renderer(show_images=show_images, emphasize=emphasize)
     parser.feed(html or "")
     parser.close()
     text = parser.text

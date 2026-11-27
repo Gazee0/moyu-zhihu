@@ -442,3 +442,63 @@ def test_restore_selection_keeps_user_move(monkeypatch: pytest.MonkeyPatch) -> N
             assert "-highlight" in view.children[2].classes, "高亮/竖线要跟着实际选中项"
 
     asyncio.run(go())
+
+def test_expanded_card_body_is_not_bold(monkeypatch: pytest.MonkeyPatch) -> None:
+    """展开后的正文不该因为 HTML 里的 <strong> 而整段变粗。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui import home as home_mod
+
+    content = "<p>普通开头，<strong>这里原本是粗体</strong>，普通结尾。</p>"
+    item = FeedItem.from_raw(
+        {
+            "target": {
+                "type": "answer",
+                "id": 901,
+                "excerpt": "摘要",
+                "content": content,
+                "author": {"name": "卡片作者"},
+                "question": {"id": 902, "title": "卡片标题"},
+            }
+        }
+    )
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([item], None)
+    )
+
+    seen: list[dict] = []
+    real_render = home_mod.html_render.render
+
+    def spy(html: str, **kwargs):
+        seen.append(kwargs)
+        return real_render(html, **kwargs)
+
+    monkeypatch.setattr("zhtui.ui.home.html_render.render", spy)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list-feed").children:
+                    break
+            await pilot.pause()
+            screen = app.screen
+            row = screen.feed_rows[0]
+            screen.feed_expanded.add(row.key)
+            text = screen._card_text(1, row, 90)
+
+        body_start = text.plain.index("普通开头")
+        bold = [
+            span
+            for span in text.spans
+            if span.style
+            and "bold" in str(span.style)
+            and span.end > body_start
+        ]
+        assert not bold, "展开后的正文不该有加粗"
+        # 折叠态走 plain()（不带参数），展开态必须显式关掉强调
+        assert seen[-1].get("emphasize") is False
+
+    asyncio.run(go())

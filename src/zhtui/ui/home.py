@@ -302,29 +302,41 @@ class HomeScreen(Screen):
     # ---- 列表 ----
 
     def _restore_selection(self, mode: str, index: int, attempt: int = 0) -> None:
+        if not self.is_mounted:
+            return
         view = self.view(mode)
         rows = self.hot_rows if mode == "hot" else self.feed_rows
         # clear()/append() 是异步的：children 数量对不上说明还在换血，下一帧再来
         if len(view.children) != len(rows) or not rows:
-            if attempt < 5:
-                self.call_after_refresh(self._restore_selection, mode, index, attempt + 1)
+            if attempt < 8:
+                # 用定时器而不是 call_after_refresh：列表空闲时没有刷新周期，
+                # 靠刷新回调会永远等不到，竖线就一直不出现
+                self.set_timer(0.01, lambda: self._restore_selection(mode, index, attempt + 1))
             return
         # 以列表"当前"选中为准：回调是上一帧排的队，期间用户可能已经移动过了，
         # 拿旧快照去覆盖会把刚落下的选中项弹回去
         if view.index is not None:
             index = view.index
         index = min(max(0, index), len(view.children) - 1)
-        if view.index != index:
-            view.index = index
         self._apply_highlight(mode, index)
         self.selection[mode] = index
         if mode == self.mode:
             self.update_preview(index)
 
     def _apply_highlight(self, mode: str, index: int) -> None:
-        """watch_index 有时来不及生效，直接把高亮类打上（只动类，不改选中）。"""
-        for position, child in enumerate(self.view(mode).children):
-            child.set_class(position == index, "-highlight")
+        """让 ListView 自己重新走一遍高亮，确保同一时刻只有一条被选中。
+
+        以前这里直接 set_class("-highlight")，绕过了 ListItem.highlighted 反应式：
+        手动打的类没人来清，列表再移动选中就会出现两条竖线。
+        """
+        view = self.view(mode)
+        if not view.children or not self.is_mounted:
+            return
+        index = min(max(0, index), len(view.children) - 1)
+        if view.index == index:
+            # children 重建过但 index 值没变，watch_index 不会触发，先清空再设回来
+            view.index = None
+        view.index = index
 
     def append_rows(self, mode: str, added: list[Row]) -> None:
         """把新一页追加到列表末尾，保持当前选中项与滚动位置。"""
@@ -364,7 +376,7 @@ class HomeScreen(Screen):
             self._apply_highlight(mode, target)
             if mode == self.mode:
                 self.update_preview(target)
-            self.call_after_refresh(self._restore_selection, mode, target)
+            self.set_timer(0.01, lambda: self._restore_selection(mode, target))
 
     def _row_text(self, mode: str, index: int, row: Row, width: int) -> Text:
         """推荐用卡片（标题 + 作者 + 摘要/正文），热榜用三行紧凑样式。"""
@@ -402,7 +414,8 @@ class HomeScreen(Screen):
 
         if expanded:
             start = len(text)
-            body = html_render.render(row.content_html)
+            # 卡片里的正文不加粗：折叠态本来就是普通字重，展开后不该整段变粗
+            body = html_render.render(row.content_html, emphasize=False)
             text.append_text(clip_display_lines(body, 200, inner))
             text.stylize(muted, start, len(text))
         else:

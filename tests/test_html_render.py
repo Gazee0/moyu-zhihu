@@ -60,3 +60,16 @@ def test_plain_helper_strips_markup() -> None:
 def test_empty_html() -> None:
     assert h.render("").plain == ""
     assert h.render(None).plain == ""
+
+# ---- 卡片模式：正文不加粗 ----
+
+
+def test_emphasize_false_drops_all_bold() -> None:
+    art = h.render("<p>普通<strong>粗</strong><code>code</code></p><h2>标题</h2>", emphasize=False)
+    assert "粗" in art.plain and "code" in art.plain
+    assert not [span for span in art.spans if "bold" in str(span.style)], "卡片正文不该有加粗"
+
+
+def test_emphasize_true_keeps_bold() -> None:
+    art = h.render("<p>普通<strong>粗</strong></p>")
+    assert [span for span in art.spans if "bold" in str(span.style)]
