@@ -8,13 +8,12 @@ license = { text = "MIT" }
 dependencies = [
     "textual>=0.80",
     "requests>=2.31",
-    "qrcode>=7.4",
     "pillow>=10.0",
     "textual-image>=0.14",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "numpy>=1.26", "zxing-cpp>=2.2"]
+dev = ["pytest>=8.0"]
 
 [project.scripts]
 zht = "zhtui.app:main"

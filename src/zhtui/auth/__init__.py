@@ -1,5 +1,5 @@
-"""登录相关：二维码渲染与状态机。"""
+"""登录相关：从本机浏览器读取登录态、解析粘贴的 Cookie。"""
 
-from .qrcode_flow import Challenge, LoginState, QrLogin, QrLoginError
+from .browser_cookies import import_from_browsers, parse_cookie_text
 
-__all__ = ["Challenge", "LoginState", "QrLogin", "QrLoginError"]
+__all__ = ["import_from_browsers", "parse_cookie_text"]

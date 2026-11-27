@@ -1,8 +1,11 @@
 # 知乎 TUI（摸鱼版）实施规划
 
-> 目标：在终端里刷知乎——扫码登录、热榜/推荐、问题与回答、评论、主题/图片模式设置。
+> 目标：在终端里刷知乎——浏览器/Cookie 登录、热榜/推荐、问题与回答、评论、主题/图片模式设置。
 >
-> 当前进度：**B0 骨架 ✅ · B1 扫码登录 + 浏览器登录 ✅ · B2 热榜+推荐 ✅ · B3 渲染器 ✅ · B5 阅读页 ✅ · B6 评论 ✅ · B7 设置 ✅**（老板键待做）
+> 当前进度：**B0 骨架 ✅ · B1 登录（浏览器 / Cookie）✅ · B2 热榜+推荐 ✅ · B3 渲染器 ✅ · B5 阅读页 ✅ · B6 评论 ✅ · B7 设置 ✅**（老板键待做）
+>
+> 变更记录：B1 原先实现的是终端内扫码；知乎扫码接口在多数网络下直接返回 40352 风控，
+> 已**整条移除**（模块、UI、测试、依赖），改为「读浏览器 Cookie + 粘贴 Cookie」两条路。
 > 本规划基于对参考项目的源码阅读 + 对知乎线上接口的**实测验证**，不是纸面推演。
 
 ---
@@ -13,7 +16,7 @@
 
 | # | 能力 | 归属块 |
 |---|---|---|
-| 1 | 扫码登录：终端内渲染二维码、轮询状态、过期刷新、登出 | B1 |
+| 1 | 登录：从浏览器读 Cookie、粘贴 Cookie、登出（扫码已移除） | B1 |
 | 2 | 推荐列表、热榜列表（分页、加载态、去重） | B2 / B4 |
 | 3 | 问题详情、回答列表、正文阅读、评论列表（含子评论） | B2 / B5 / B6 |
 | 4 | 设置：主题（深/浅）、图片模式（有图/无图） | B7 |
@@ -179,14 +182,13 @@ zhihu-tui/
 │   │   ├── endpoints.py       # 业务方法：hot / feed / answers / comments / vote
 │   │   └── models.py          # dataclass：Question / Answer / Comment / FeedItem / Author
 │   ├── auth/
-│   │   ├── qrcode_flow.py     # 创建 token → 轮询状态机 → 落 Cookie
-│   │   ├── qr_render.py       # 矩阵 → 半块字符（带静区、可指定缩放）
+│   │   ├── browser_cookies.py # 浏览器 Cookie 读取（Firefox/Chrome 解密）+ 粘贴解析
 │   │   └── cookie_input.py    # 粘贴 Cookie 解析与校验
 │   ├── render/
 │   │   ├── html.py            # HTML → rich Text（移植并改造参考实现）
 │   │   └── images.py          # 图片下载 / 缩放 / 半块渲染 / 缓存
 │   ├── ui/
-│   │   ├── login.py           # 扫码登录页
+│   │   ├── login.py           # 登录页（浏览器读取 / Cookie 粘贴）
 │   │   ├── home.py            # 双栏：列表 + 预览
 │   │   ├── reader.py          # 问题 + 回答阅读
 │   │   ├── comments.py        # 评论（一级 + 子评论）
@@ -196,7 +198,6 @@ zhihu-tui/
 │   └── theme.py               # 深色/浅色/高对比主题定义
 └── tests/
     ├── test_html_render.py    # 固定 HTML 样本 → 断言输出文本/样式
-    ├── test_qr_render.py      # 矩阵渲染尺寸/静区
     ├── test_models.py         # 接口 JSON → dataclass
     └── fixtures/*.json        # 录制的真实响应（脱敏）
 ```
@@ -310,7 +311,7 @@ class FeedItem: kind: str; id: str; qid: str | None; title: str
 - `session.py`：Cookie 存取、导入 `~/.zhihu-cli`、`GET /api/v4/me` 校验
 - `auth/qrcode_flow.py`：`POST /login/qrcode` → 拿 `token/link` → 轮询 `scan_info` 状态机（未扫 / 已扫待确认 / 成功 / 过期 / `40352` 风控）
 - `auth/qr_render.py`：矩阵 → 半块字符，带静区，支持终端窄时降级为链接
-- `ui/login.py`：扫码页（二维码居中、倒计时、状态文案、"重新生成"、"改用 Cookie 登录"）
+- `ui/login.py`：登录页（`b` 从浏览器读取、`c` 粘贴 Cookie；扫码链路已移除）
 - 401 全局兜底：任何页面遇到登录失效 → 弹登录页
 
 **验收**：无登录态首启 → 登录页 → 能生成并展示二维码 → 轮询有状态文案 → 风控时给出明确提示与 Cookie 兜底入口；粘贴 Cookie 能登录成功；登出后回到登录页。
@@ -382,7 +383,7 @@ class FeedItem: kind: str; id: str; qid: str | None; title: str
 
 | 风险 | 影响 | 对策 |
 |---|---|---|
-| **扫码轮询 40352 风控**（已实测） | 需求 1 在当前网络不可用 | 三层兜底（见 4.3）；UI 明确提示；换网络可重试 |
+| **扫码轮询 40352 风控**（已实测） | 扫码登录不可用 | 已移除扫码，改为读浏览器 Cookie / 粘贴 Cookie |
 | 登录态过期（401） | 全部页面失效 | 全局拦截 → 跳登录页；Cookie 导入一分钟搞定 |
 | 知乎接口变更（历史上很常见） | 某功能突然 404/403 | 接口集中在 `endpoints.py`；每个接口有 fixture 测试；错误可区分"参数变了" |
 | `/api/v4/questions/{id}` 已失效 | 问题详情缺失 | 已用 `answers` 的嵌套 `question.detail` 绕过（已验证） |
@@ -397,7 +398,7 @@ class FeedItem: kind: str; id: str; qid: str | None; title: str
 
 | 里程碑 | 包含 | 产出 |
 |---|---|---|
-| **M1 能登录能拉数据** | B0 + B1 + B2 | 扫码/Cookie 登录成功，smoke 脚本全绿 |
+| **M1 能登录能拉数据** | B0 + B1 + B2 | 浏览器/Cookie 登录成功，smoke 脚本全绿 |
 | **M2 能摸鱼了** | B3 + B4 | 热榜/推荐 + 右侧预览，可滚可翻页 |
 | **M3 能读能聊** | B5 + B6 | 全屏阅读、切回答、看评论 |
 | **M4 能调能发** | B7 + B8 | 设置全生效、老板键、README、可分发 |

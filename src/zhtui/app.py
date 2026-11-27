@@ -244,7 +244,6 @@ class ZhtuiApp(App):
     #login-title { text-style: bold; margin-bottom: 1; }
     .compact #login { padding: 0; }
     .compact #login-title { display: none; }
-    #qr { height: auto; width: auto; }
     #login-status { margin-top: 1; }
     #login-hint { color: $text-muted; }
     #dialog-note { color: $text-muted; margin-bottom: 1; }
