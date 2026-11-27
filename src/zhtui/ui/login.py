@@ -17,6 +17,7 @@ from textual.widgets import Footer, Input, Label, Static
 
 from ..api.client import ApiError, AuthError, Client
 from ..auth import qr_render
+from ..auth.browser_cookies import import_from_browsers, parse_cookie_text
 from ..config import cache_dir
 from ..auth.qrcode_flow import Challenge, LoginState, QrLogin, QrLoginError
 from ..session import Session, parse_cookie_string, save_session
@@ -35,8 +36,8 @@ class CookieModal(ModalScreen[Session | None]):
             yield Label("用 Cookie 登录", id="dialog-title")
             yield Static(
                 Text(
-                    "浏览器登录知乎后，开发者工具 → Network → 任意请求 →\n"
-                    "复制 Cookie 头，粘贴到下面（至少包含 z_c0）。",
+                    "在浏览器登录知乎后：开发者工具 → Network → 任意请求 →\n"
+                    "复制 Cookie 头粘贴（也支持直接粘贴 curl 命令或 JSON）。",
                     style="dim",
                 ),
                 id="dialog-note",
@@ -58,7 +59,7 @@ class CookieModal(ModalScreen[Session | None]):
 
     @work(thread=True, exclusive=True)
     def verify(self, raw: str) -> None:
-        cookies = parse_cookie_string(raw)
+        cookies = parse_cookie_text(raw)
         if not cookies.get("z_c0"):
             self.app.call_from_thread(self._fail, "没有找到 z_c0，请复制完整 Cookie")
             return
@@ -90,6 +91,7 @@ class LoginScreen(Screen):
     BINDINGS = [
         ("escape", "back", "返回"),
         ("r", "restart", "重新生成"),
+        ("b", "browser_login", "浏览器读取"),
         ("c", "cookie_login", "Cookie 登录"),
         ("o", "open_link", "浏览器打开"),
         ("q", "app.quit", "退出"),
@@ -111,7 +113,7 @@ class LoginScreen(Screen):
             yield Static("", id="qr")
             yield Static(Text("正在生成二维码…", style="dim"), id="login-status")
             yield Static(
-                Text("扫码后手机上确认 · o 打开图片 · c 用 Cookie 登录", style="dim"),
+                Text("扫码后确认 · b 从浏览器读取 · c 粘贴 Cookie · o 打开图片", style="dim"),
                 id="login-hint",
             )
         yield Footer()
@@ -246,12 +248,14 @@ class LoginScreen(Screen):
     def _risk(self, message: str) -> None:
         self._terminal_state = True
         self._set_status(Text(message, style="bold yellow"))
-        self._set_hint("网络环境被风控。按 c 粘贴 Cookie 登录，或换个网络再试。")
+        self._set_hint(
+            "网络环境被风控。按 b 从浏览器读取登录态、按 c 粘贴 Cookie，或换个网络再试。"
+        )
 
     def _fail(self, message: str) -> None:
         self._terminal_state = True
         self._set_status(Text(message, style="bold red"))
-        self._set_hint("按 r 重试，或按 c 粘贴 Cookie 登录")
+        self._set_hint("按 r 重试、按 b 从浏览器读取，或按 c 粘贴 Cookie 登录")
 
     def _tick(self) -> None:
         """显示二维码剩余时间。"""
@@ -292,6 +296,48 @@ class LoginScreen(Screen):
 
     def action_cookie_login(self) -> None:
         self.app.push_screen(CookieModal(), self._on_cookie)
+
+    def action_browser_login(self) -> None:
+        """直接从本机浏览器读知乎 cookie（Firefox 明文 / Chrome 解密）。"""
+        self._stop.set()
+        self._terminal_state = True
+        self._set_status("正在读取浏览器 Cookie…")
+        self._set_hint("Firefox 直接读；Chrome 可能弹一次钥匙串授权")
+        self.read_browser()
+
+    @work(thread=True, group="browser-login")
+    def read_browser(self) -> None:
+        cookies, source = import_from_browsers()
+        if not cookies.get("z_c0"):
+            self._post(self._browser_need_login)
+            return
+        client = Client(cookies)
+        try:
+            client.fill_missing_cookies()
+            user = client.me()
+        except (AuthError, ApiError) as exc:
+            self._post(self._browser_fail, f"浏览器里的登录态无效：{exc}")
+            return
+        finally:
+            client.close()
+        session = save_session(client.cookies or cookies, user)
+        self._post(self._browser_done, session, source)
+
+    def _browser_done(self, session: Session, source: str) -> None:
+        self._terminal_state = True
+        self._stop.set()
+        self.app.notify_once(f"已从 {source} 读取登录态")
+        self.app.on_logged_in(session)
+
+    def _browser_need_login(self) -> None:
+        """没读到就帮用户把登录页打开，登录完再按一次 b。"""
+        self._set_status("没读到知乎登录态，已在浏览器打开登录页。登录后再按 b。")
+        self._set_hint("也可以按 c 粘贴 Cookie（支持 curl 命令 / JSON）")
+        self.app.open_url("https://www.zhihu.com/signin")
+
+    def _browser_fail(self, message: str) -> None:
+        self._set_status(message)
+        self._set_hint("按 c 粘贴 Cookie，或换个浏览器登录后再按 b")
 
     def _on_cookie(self, session: Session | None) -> None:
         if session:

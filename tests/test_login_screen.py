@@ -197,3 +197,35 @@ def test_cookie_modal_logs_in_with_valid_cookie() -> None:
             assert type(app.screen).__name__ == "HomeScreen"
 
     asyncio.run(run())
+
+
+def test_browser_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """b 从浏览器读取登录态，成功后进主屏。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.home import HomeScreen
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([], None)
+    )
+    monkeypatch.setattr(
+        "zhtui.ui.login.import_from_browsers",
+        lambda: ({"z_c0": "abc", "_xsrf": "x"}, "Chrome"),
+    )
+
+    async def run() -> ZhtuiApp:
+        app = ZhtuiApp(config=Config(), session=None)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("b")
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if isinstance(app.screen, HomeScreen):
+                    break
+            assert isinstance(app.screen, HomeScreen)
+            assert app.session is not None
+            assert app.session.cookies.get("z_c0") == "abc"
+        return app
+
+    asyncio.run(run())
