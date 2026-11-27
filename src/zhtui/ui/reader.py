@@ -245,7 +245,7 @@ class ReaderScreen(Screen):
             if len(excerpt) > EXCERPT_CHARS:
                 excerpt = excerpt[:EXCERPT_CHARS].rstrip() + "…"
             text.append(excerpt or "(空)", style=muted)
-        text.append("\n")  # 回答之间留一行空
+        # 条目之间的空行交给 CSS 的 margin（在边框外面），选中竖线只包住内容
         return text
 
     def update_status(self) -> None:

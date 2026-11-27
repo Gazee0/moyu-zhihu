@@ -182,7 +182,7 @@ class CommentsScreen(Screen):
             if remaining > 0:
                 more = "  m 加载" if self.reply_cursor.get(comment.cid) else ""
                 text.append(f"\n\n    还有 {remaining} 条回复{more}", style=muted)
-        text.append("\n")
+        # 评论之间的空行交给 CSS 的 margin，选中竖线只包住内容
         return text
 
     def update_status(self) -> None:

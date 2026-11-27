@@ -494,8 +494,7 @@ class HomeScreen(Screen):
                 text.stylize(muted, start, len(text))
             else:
                 text.append("(无内容)", style=muted)
-        # 条目之间：空一行（2x → 1）
-        text.append("\n")
+        # 条目之间的空行交给 CSS 的 margin，选中竖线只包住内容
         return text
 
     def _hot_text(self, index: int, row: Row, width: int) -> Text:

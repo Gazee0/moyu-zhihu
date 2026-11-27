@@ -136,6 +136,8 @@ class ZhtuiApp(App):
         border-left: blank $surface;
         padding-left: 1;
     }
+    /* 条目间距用 margin（在边框外），选中竖线就不会把空行也包进去 */
+    #list-feed ListItem, #answers ListItem, #comments ListItem { margin-bottom: 1; }
     #list-feed ListItem.-highlight, #list-hot ListItem.-highlight {
         background: transparent;
         border-left: heavy $primary;
