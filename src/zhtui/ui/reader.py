@@ -210,7 +210,30 @@ class ReaderScreen(Screen):
             self.expanded.discard(answer.aid)
         else:
             self.expanded.add(answer.aid)
-        self.fill_answers(select=index)
+        # 只重绘这一条，避免整表重建（也保住选中态的高亮/竖线）
+        self.update_answer_row(index)
+        # 展开后把它滚到视口顶部，正文第一行不用再找
+        if answer.aid in self.expanded:
+            # 等布局把新行高算进去再滚，否则滚的是旧位置
+            self.set_timer(0.05, lambda: self._scroll_item_to_top(index))
+
+    def update_answer_row(self, index: int) -> None:
+        view = self.query_one("#answers", ListView)
+        if not (0 <= index < len(view.children)):
+            return
+        width = max(20, self.size.width - 4)
+        item = view.children[index]
+        item.query_one("Label").update(self._answer_text(index, self.answers[index], width))
+        item.refresh(layout=True)
+        self.update_status()
+
+    def _scroll_item_to_top(self, index: int) -> None:
+        view = self.query_one("#answers", ListView)
+        if not (0 <= index < len(view.children)):
+            return
+        item = view.children[index]
+        target = view.scroll_y + (item.region.y - view.region.y)
+        view.scroll_to(y=max(0, target), animate=False)
 
     def action_reload(self) -> None:
         self.expanded.clear()

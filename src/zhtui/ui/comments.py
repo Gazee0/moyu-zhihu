@@ -202,6 +202,16 @@ class CommentsScreen(Screen):
             return
         self._post(self.apply_replies, cid, replies, _cursor, index)
 
+    def update_comment_row(self, index: int) -> None:
+        view = self.query_one("#comments", ListView)
+        if not (0 <= index < len(view.children)):
+            return
+        width = max(20, self.size.width - 6)
+        item = view.children[index]
+        item.query_one("Label").update(self._comment_text(self.comments[index], width))
+        item.refresh(layout=True)
+        self.update_status()
+
     def apply_replies(
         self, cid: str, replies: list[Comment], cursor: str | None, index: int
     ) -> None:
@@ -209,7 +219,7 @@ class CommentsScreen(Screen):
         self.reply_cursor[cid] = cursor
         if replies:
             self.expanded.add(cid)
-            self.fill(select=index)
+            self.update_comment_row(index)
         else:
             self.set_status("这条评论没有回复")
 
@@ -247,7 +257,7 @@ class CommentsScreen(Screen):
     ) -> None:
         self.replies.setdefault(cid, []).extend(replies)
         self.reply_cursor[cid] = cursor
-        self.fill(select=index)
+        self.update_comment_row(index)
 
     # ---- 交互 ----
 
@@ -262,7 +272,7 @@ class CommentsScreen(Screen):
                 self.expanded.discard(comment.cid)
             else:
                 self.expanded.add(comment.cid)
-            self.fill(select=index)
+            self.update_comment_row(index)
         elif comment.child_count > 0:
             self.set_status("加载回复…")
             self.load_replies(comment.cid, index)

@@ -92,6 +92,7 @@ def test_space_expands_and_collapses(monkeypatch: pytest.MonkeyPatch) -> None:
 
         assert collapsed.startswith("▸ ")
         assert expanded.startswith("▾ "), "展开后标记变成 ▾"
+        assert "-highlight" in view.children[0].classes, "展开后应仍保持选中态（左侧竖线）"
         assert expanded.count("这是一段很长的回答正文") > collapsed.count("这是一段很长的回答正文")
         assert again.count("这是一段很长的回答正文") == collapsed.count("这是一段很长的回答正文")
 
@@ -104,3 +105,48 @@ def test_status_shows_counts(monkeypatch: pytest.MonkeyPatch) -> None:
         assert "2 个回答" in status
 
     run_reader(monkeypatch, check)
+
+
+def test_expand_scrolls_item_to_top(monkeypatch: pytest.MonkeyPatch) -> None:
+    """展开靠下的回答后，应把这条滚到视口顶部附近。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.reader import ReaderScreen
+
+    long_answers = [
+        Answer(
+            aid=f"a{i}",
+            qid="123",
+            author=Author(name=f"答主{i}"),
+            content_html="<p>" + f"第{i}条正文。" * 120 + "</p>",
+            votes=10,
+        )
+        for i in range(1, 9)
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, offset=0, limit=10: (QUESTION, long_answers, False),
+    )
+
+    async def go() -> tuple[float, int]:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(110, 30)) as pilot:
+            app.push_screen(ReaderScreen("123", "问题"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#answers").children:
+                        break
+                except Exception:
+                    continue
+            view = app.screen.query_one("#answers")
+            view.index = 5
+            await pilot.pause()
+            await pilot.press("space")
+            await asyncio.sleep(0.4)
+            await pilot.pause()
+            return view.scroll_y, view.children[5].region.y
+
+    scroll_y, item_y = asyncio.run(go())
+    assert scroll_y > 0, "展开后应发生滚动"
+    assert item_y < 10, f"展开的回答应滚到视口上方，实际 y={item_y}"

@@ -155,6 +155,19 @@ class ZhtuiApp(App):
     }
     #answers { height: 1fr; padding: 0 0; }
     #answers Label { width: 100%; }
+    /* 选中项不再整行铺主色：只用左侧竖线提示 */
+    #answers ListItem {
+        background: transparent;
+        border-left: blank $surface;
+    }
+    #answers ListItem.-highlight {
+        background: transparent;
+        border-left: solid $primary;
+    }
+    #answers ListItem.-highlight Label {
+        background: transparent;
+        color: $foreground;
+    }
     #reader-status {
         height: 1;
         padding: 0 1;
@@ -170,6 +183,18 @@ class ZhtuiApp(App):
     }
     #comments { height: 1fr; }
     #comments Label { width: 100%; }
+    #comments ListItem {
+        background: transparent;
+        border-left: blank $surface;
+    }
+    #comments ListItem.-highlight {
+        background: transparent;
+        border-left: solid $primary;
+    }
+    #comments ListItem.-highlight Label {
+        background: transparent;
+        color: $foreground;
+    }
     #comments-status {
         height: 1;
         padding: 0 1;

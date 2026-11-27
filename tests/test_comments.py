@@ -111,6 +111,7 @@ def test_enter_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -
                 break
         text = view.children[0].query_one("Label").content.plain
         assert text.startswith("▾ "), "展开后三角变成 ▾"
+        assert "-highlight" in view.children[0].classes, "展开后应仍保持选中态"
         assert "回复内容" in text
         # 直接回楼主不重复标注方向
         assert "↳ ● 作者" in text
