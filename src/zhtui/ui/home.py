@@ -18,7 +18,7 @@ from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_hot
-from ..api.models import HotItem
+from ..api.models import HotItem, format_count
 from .textfit import split_two_lines
 
 
@@ -126,9 +126,10 @@ class HomeScreen(Screen):
             self.update_preview(lv.index or 0)
 
     def _row_text(self, index: int, item: HotItem, width: int) -> Text:
-        """序号 + 两行标题（+ 有富余时补热度）。
+        """序号 + 标题（最多两行）+ 热度（单独一行）。
 
-        标题占两行能看全大半，中文按 2 格计算不会被切在半个字上。
+        每条固定 2~3 行：标题一行时共 2 行；标题两行时共 3 行。
+        中文按 2 格计算，过长用省略号，不会切在半个字上。
         """
         prefix = f"{index:>2} "
         indent = " " * cell_len(prefix)
@@ -144,11 +145,10 @@ class HomeScreen(Screen):
             text.append(indent, style="dim")
             text.append(second)
 
-        # 有富余位置才放热度，避免把标题挤掉
-        last = second or first
-        room = inner - cell_len(last) - 2
-        if item.heat and room >= cell_len(item.heat):
-            text.append("  " + item.heat, style="dim")
+        if item.heat:
+            text.append("\n")
+            text.append(indent, style="dim")
+            text.append(item.heat, style="dim")
         return text
 
     def on_resize(self, event) -> None:
@@ -167,9 +167,9 @@ class HomeScreen(Screen):
         if item.heat:
             meta.append(item.heat)
         if item.answers:
-            meta.append(f"回答 {item.answers}")
+            meta.append(f"{format_count(item.answers)} 回答")
         if item.followers:
-            meta.append(f"关注 {item.followers}")
+            meta.append(f"{format_count(item.followers)} 关注")
         if meta:
             text.append(" · ".join(meta) + "\n\n", style="dim")
         text.append("Enter 查看回答\n", style="dim")

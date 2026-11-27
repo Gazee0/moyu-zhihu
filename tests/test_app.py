@@ -94,7 +94,10 @@ def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             children = app.screen.query_one("#list").children
             assert len(children) == 2
-            assert children[0].size.height == 2, "长标题应该占两行"
+            # 长标题：两行标题 + 一行热度 = 3 行
+            assert children[0].size.height == 3, "长标题应占三行（含热度行）"
+            # 短标题：一行标题 + 一行热度 = 2 行
+            assert children[1].size.height == 2, "短标题应占两行"
             preview = app.screen.query_one("#preview-body").content.plain
             assert "如何看待上海一女教师" in preview
             assert "1.2万 热度" in preview
