@@ -159,7 +159,8 @@ class ZhtuiApp(App):
         background: $surface;
         border-bottom: solid $panel;
     }
-    #answers { height: 1fr; padding: 0 0; }
+    /* 列表背景跟页面一致，避免整块发亮像"全部选中" */
+    #answers { height: 1fr; padding: 0 0; background: transparent; }
     #answers Label { width: 100%; }
     /* 选中项不再整行铺主色：只用左侧竖线提示 */
     #answers ListItem {
@@ -187,7 +188,7 @@ class ZhtuiApp(App):
         background: $surface;
         border-bottom: solid $panel;
     }
-    #comments { height: 1fr; }
+    #comments { height: 1fr; background: transparent; }
     #comments Label { width: 100%; }
     #comments ListItem {
         background: transparent;

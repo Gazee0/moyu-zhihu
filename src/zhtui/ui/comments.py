@@ -103,7 +103,14 @@ class CommentsScreen(Screen):
     def apply(self, comments: list[Comment], cursor: str | None) -> None:
         self.busy = False
         self.cursor = cursor
-        self.comments = list(comments)
+        # 同一页里偶尔会重复出现同一条评论，按 id 去重
+        seen: set[str] = set()
+        self.comments = []
+        for comment in comments:
+            if comment.cid in seen:
+                continue
+            seen.add(comment.cid)
+            self.comments.append(comment)
         self.replies.clear()
         self.expanded.clear()
         # 接口按热度排，这里按爱心（点赞）从多到少再排一次

@@ -202,3 +202,34 @@ def test_m_loads_more_replies(monkeypatch: pytest.MonkeyPatch) -> None:
             await check(app, pilot)
 
     asyncio.run(go())
+
+
+def test_duplicate_comments_are_deduped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一条评论在列表里只应出现一次。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    comment = Comment(cid="dup", author="重复者", content_html="<p>重复内容</p>", votes=5)
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10: ([comment, comment], None, 2),
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(80, 30)) as pilot:
+            app.push_screen(CommentsScreen("a1", "标题", "答主"))
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#comments").children:
+                        break
+                except Exception:
+                    continue
+            await pilot.pause()
+            rows = app.screen.query_one("#comments").children
+            assert len(rows) == 1
+            assert "重复内容" in rows[0].query_one("Label").content.plain
+
+    asyncio.run(go())
