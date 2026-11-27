@@ -97,8 +97,8 @@ class HomeScreen(Screen):
     BINDINGS = [
         ("q", "app.quit", "退出"),
         ("question_mark", "app.help", "帮助"),
-        ("1", "tab_hot", "热榜"),
-        ("2", "tab_feed", "推荐"),
+        ("1", "tab_feed", "推荐"),
+        ("2", "tab_hot", "热榜"),
         ("r", "reload", "刷新"),
         ("space", "toggle", "展开/收起"),
         Binding("m", "open_image", "图片", show=False),
@@ -113,7 +113,7 @@ class HomeScreen(Screen):
 
     def __init__(self) -> None:
         super().__init__()
-        self.mode = "hot"
+        self.mode = "feed"
         self.hot_rows: list[Row] = []
         self.feed_rows: list[Row] = []
         self.feed_next: str | None = None
@@ -151,10 +151,11 @@ class HomeScreen(Screen):
 
     def on_mount(self) -> None:
         self.show_identity()
+        self.add_class("feed-mode")
         self.render_tabs()
         # 启动瞬间终端可能送来一个合成的鼠标位置事件，等一下再接管
         self.set_timer(0.5, lambda: setattr(self, "_mouse_ready", True))
-        self.load_hot()
+        self.load_feed()
 
     # ---- 顶栏 / 标签 ----
 
@@ -165,11 +166,11 @@ class HomeScreen(Screen):
 
     def render_tabs(self) -> None:
         tabs = Text()
-        hot_style = "reverse bold" if self.mode == "hot" else "dim"
         feed_style = "reverse bold" if self.mode == "feed" else "dim"
-        tabs.append(" 1 热榜 ", style=hot_style)
+        hot_style = "reverse bold" if self.mode == "hot" else "dim"
+        tabs.append(" 1 推荐 ", style=feed_style)
         tabs.append("   ")
-        tabs.append(" 2 推荐 ", style=feed_style)
+        tabs.append(" 2 热榜 ", style=hot_style)
         self.query_one("#tabs", Static).update(tabs)
 
     def set_status(self, message: str, *, error: bool = False) -> None:
@@ -276,7 +277,7 @@ class HomeScreen(Screen):
         """按当前列表宽度重排每一行（窗口变窄/变宽时会重排）。"""
         lv = self.query_one("#list", ListView)
         keep = select if select is not None else (lv.index or 0)
-        width = max(16, lv.size.width - 3)
+        width = max(16, lv.size.width - 4)
         lv.clear()
         for index, row in enumerate(self.rows, 1):
             lv.append(ListItem(Label(self._row_text(index, row, width))))
@@ -588,7 +589,7 @@ class HomeScreen(Screen):
         else:
             self.feed_expanded.add(row.key)
         # 只重绘这一条，保住选中态
-        width = max(16, lv.size.width - 3)
+        width = max(16, lv.size.width - 4)
         item = lv.children[index]
         item.query_one("Label").update(self._row_text(index + 1, row, width))
         item.refresh(layout=True)

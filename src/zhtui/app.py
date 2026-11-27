@@ -123,6 +123,7 @@ class ZhtuiApp(App):
     #list ListItem {
         background: transparent;
         border-left: blank $surface;
+        padding-left: 1;
     }
     #list ListItem.-highlight {
         background: transparent;
@@ -178,6 +179,7 @@ class ZhtuiApp(App):
     #answers ListItem {
         background: transparent;
         border-left: blank $surface;
+        padding-left: 1;
     }
     #answers ListItem.-highlight {
         background: transparent;
@@ -204,6 +206,7 @@ class ZhtuiApp(App):
     #comments ListItem {
         background: transparent;
         border-left: blank $surface;
+        padding-left: 1;
     }
     #comments ListItem.-highlight {
         background: transparent;

@@ -123,7 +123,7 @@ class CommentsScreen(Screen):
     def fill(self, select: int | None = None) -> None:
         view = self.query_one("#comments", ListView)
         keep = select if select is not None else (view.index or 0)
-        width = max(20, self.size.width - 6)
+        width = max(20, self.size.width - 7)
         view.clear()
         for comment in self.comments:
             view.append(ListItem(Label(self._comment_text(comment, width))))
@@ -220,7 +220,7 @@ class CommentsScreen(Screen):
         view = self.query_one("#comments", ListView)
         if not (0 <= index < len(view.children)):
             return
-        width = max(20, self.size.width - 6)
+        width = max(20, self.size.width - 7)
         item = view.children[index]
         item.query_one("Label").update(self._comment_text(self.comments[index], width))
         item.refresh(layout=True)

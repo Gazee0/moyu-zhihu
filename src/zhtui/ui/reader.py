@@ -111,7 +111,7 @@ class ReaderScreen(Screen):
 
     def render_question(self) -> None:
         q = self.question
-        width = max(20, self.size.width - 4)
+        width = max(20, self.size.width - 5)
 
         text = Text()
         heading = f"bold {palette.title(self.app)}"
@@ -145,7 +145,7 @@ class ReaderScreen(Screen):
     def fill_answers(self, select: int | None = None) -> None:
         view = self.query_one("#answers", ListView)
         keep = select if select is not None else (view.index or 0)
-        width = max(20, self.size.width - 4)
+        width = max(20, self.size.width - 5)
         view.clear()
         for index, answer in enumerate(self.answers):
             view.append(ListItem(Label(self._answer_text(index, answer, width))))
@@ -172,7 +172,8 @@ class ReaderScreen(Screen):
             meta.append(when)
         if meta:
             text.append("  " + " · ".join(meta), style=muted)
-        text.append("\n")
+        # 作者与正文之间空一行（比回答之间的间距小）
+        text.append("\n\n")
 
         if expanded:
             start = len(text)
@@ -183,7 +184,7 @@ class ReaderScreen(Screen):
             if len(excerpt) > EXCERPT_CHARS:
                 excerpt = excerpt[:EXCERPT_CHARS].rstrip() + "…"
             text.append(excerpt or "(空)", style=muted)
-        text.append("\n")  # 条目之间留空行，视觉上分得开
+        text.append("\n\n")  # 回答之间留两行空，和作者/正文间距拉开层次
         return text
 
     def update_status(self) -> None:
@@ -229,7 +230,7 @@ class ReaderScreen(Screen):
         view = self.query_one("#answers", ListView)
         if not (0 <= index < len(view.children)):
             return
-        width = max(20, self.size.width - 4)
+        width = max(20, self.size.width - 5)
         item = view.children[index]
         item.query_one("Label").update(self._answer_text(index, self.answers[index], width))
         item.refresh(layout=True)

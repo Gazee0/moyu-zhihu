@@ -124,7 +124,6 @@ def test_switch_to_feed(monkeypatch: pytest.MonkeyPatch) -> None:
     feed = ([FeedItem.from_raw(ANSWER_RAW)], None)
 
     async def check(app, pilot):
-        await pilot.press("2")
         for _ in range(60):
             await pilot.pause()
             await asyncio.sleep(0.02)
@@ -150,7 +149,6 @@ def test_feed_dedupes_on_append(monkeypatch: pytest.MonkeyPatch) -> None:
     }
 
     async def check(app, pilot):
-        await pilot.press("2")
         for _ in range(60):
             await pilot.pause()
             await asyncio.sleep(0.02)
@@ -220,7 +218,6 @@ def test_feed_cards_and_expand(monkeypatch: pytest.MonkeyPatch) -> None:
         app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         async with app.run_test(size=(100, 40)) as pilot:
             await pilot.pause()
-            await pilot.press("2")
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
@@ -278,7 +275,7 @@ def test_status_follows_tab(monkeypatch: pytest.MonkeyPatch) -> None:
                 if app.screen.query_one("#list").children:
                     break
             await pilot.pause()
-            await pilot.press("2")
+            await pilot.press("1")
             for _ in range(40):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
@@ -286,7 +283,7 @@ def test_status_follows_tab(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             assert "推荐" in app.screen.query_one("#statusbar").content.plain
 
-            await pilot.press("1")
+            await pilot.press("2")
             for _ in range(40):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
