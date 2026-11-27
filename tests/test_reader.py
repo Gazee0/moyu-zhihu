@@ -70,7 +70,7 @@ def test_reader_shows_question_and_answers(monkeypatch: pytest.MonkeyPatch) -> N
         q = app.screen.query_one("#question-panel").content.plain
         assert "如何看待这件事？" in q
         assert "问题描述在此" in q
-        assert "42 回答" in q
+        assert "42 回答" not in q, "回答数只放底部状态栏，问题区不再重复"
         items = app.screen.query_one("#answers").children
         assert len(items) == 2
         first = items[0].query_one("Label").content.plain

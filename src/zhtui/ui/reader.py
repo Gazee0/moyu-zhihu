@@ -162,13 +162,9 @@ class ReaderScreen(Screen):
         if second:
             text.append("\n" + second, style=heading)
 
-        meta = []
-        if q.answer_count:
-            meta.append(f"{q.answer_count} 回答")
+        # 回答数不放这里（底部状态栏已经有「已加载 / 总数」），只留关注数
         if q.follower_count:
-            meta.append(f"{q.follower_count} 关注")
-        if meta:
-            text.append("\n" + " · ".join(meta), style=body)
+            text.append(f"\n{q.follower_count} 关注", style=body)
 
         if q.detail_html:
             detail = html_render.render(q.detail_html)
