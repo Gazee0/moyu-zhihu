@@ -201,7 +201,7 @@ class CommentsScreen(Screen):
 
     def update_status(self) -> None:
         tail = "  还有更多" if self.cursor else ""
-        self.set_status(f"{len(self.comments)} 条评论（按赞排序）  已展开 {len(self.expanded)} 条{tail}")
+        self.set_status(f"{len(self.comments)} 条评论{tail}")
 
     def set_status(self, message: str, *, error: bool = False) -> None:
         style = "bold red" if error else "dim"

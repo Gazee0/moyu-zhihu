@@ -121,7 +121,9 @@ def test_enter_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -
         # 回复其他人才标出「@被回复人」
         assert "@作者" in text
         assert "回车收起" not in text
-        assert "已展开 1 条" in app.screen.query_one("#comments-status").content.plain
+        status = app.screen.query_one("#comments-status").content.plain
+        assert "条评论" in status, "状态栏保留条数"
+        assert "按赞排序" not in status and "已展开" not in status, "这两段已去掉"
 
     run_comments(monkeypatch, check)
 
