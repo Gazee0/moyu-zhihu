@@ -624,3 +624,69 @@ def test_first_load_and_refresh_fetch_two_pages(monkeypatch: pytest.MonkeyPatch)
         return app
 
     asyncio.run(go())
+
+def test_first_page_shows_before_second_arrives(monkeypatch: pytest.MonkeyPatch) -> None:
+    """两页加载时，第一页到了就先上屏，别等第二页。"""
+    import threading
+
+    from zhtui.app import ZhtuiApp
+
+    release = threading.Event()
+    calls: list[str | None] = []
+
+    def make(start: int, next_url: str | None):
+        return (
+            [
+                FeedItem.from_raw(
+                    {
+                        "target": {
+                            "type": "answer",
+                            "id": start + i,
+                            "excerpt": "摘要",
+                            "content": "<p>正文</p>",
+                            "author": {"name": f"作者{start + i}"},
+                            "question": {"id": start + i, "title": f"问题{start + i}"},
+                        }
+                    }
+                )
+                for i in range(6)
+            ],
+            next_url,
+        )
+
+    def fetch(client, next_url=None, limit=10):
+        calls.append(next_url)
+        if next_url is None:
+            return make(1, "https://x/page2")
+        release.wait(5)  # 卡住第二页，模拟慢请求
+        return make(7, None)
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr("zhtui.ui.home.fetch_recommend", fetch)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            view = app.screen.query_one("#list-feed")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) == 6:
+                    break
+            await pilot.pause()
+            assert len(view.children) == 6, "第一页应该先上屏"
+            assert calls == [None, "https://x/page2"], "此时第二页正在请求"
+
+            release.set()
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) == 12:
+                    break
+            await pilot.pause()
+            assert len(view.children) == 12, "第二页到了再补上"
+
+    try:
+        asyncio.run(go())
+    finally:
+        release.set()

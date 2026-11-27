@@ -261,40 +261,47 @@ class HomeScreen(Screen):
 
     @work(thread=True, group="feed")
     def load_feed(self, next_url: str | None = None, pages: int = 1) -> None:
-        """拉推荐。pages>1 用于首屏/刷新：一次把两页拼起来，别让 6 条铺不满窗口。"""
+        """拉推荐。pages>1 用于首屏/刷新：第一页先上屏，第二页到了再追加。"""
         self.busy = True
         self._post(self.set_status, "加载中…")
         if not self.feed_rows:
             self._post(self.show_message, Text("加载中…", style="dim"))
 
-        collected: list[FeedItem] = []
+        total_pages = max(1, pages)
         cursor = next_url
-        try:
-            for _ in range(max(1, pages)):
+        for page in range(total_pages):
+            try:
                 items, cursor = fetch_recommend(self.app.api, next_url=cursor, limit=10)
-                collected.extend(items)
-                if not cursor:
-                    break
-        except AuthError:
-            self._post(self.app.require_login)
-            return
-        except RiskBlocked as exc:
-            if not collected:
+            except AuthError:
+                self._post(self.app.require_login)
+                return
+            except RiskBlocked as exc:
                 self._post(self.fail, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
                 return
-        except ApiError as exc:
-            if not collected:
+            except ApiError as exc:
                 self._post(self.fail, f"加载失败：{exc}", "按 r 重试")
                 return
-        self._post(
-            self.apply_feed,
-            [row_from_feed(item) for item in collected],
-            cursor,
-            next_url is not None,
-        )
 
-    def apply_feed(self, rows: list[Row], next_url: str | None, append: bool) -> None:
-        self.busy = False
+            # 后面还有页要拉时保持 busy，避免用户滚到底又触发一次续页
+            more_pending = page + 1 < total_pages and bool(cursor)
+            self._post(
+                self.apply_feed,
+                [row_from_feed(item) for item in items],
+                cursor,
+                page > 0 or next_url is not None,
+                more_pending,
+            )
+            if not cursor:
+                return
+
+    def apply_feed(
+        self,
+        rows: list[Row],
+        next_url: str | None,
+        append: bool,
+        more_pending: bool = False,
+    ) -> None:
+        self.busy = more_pending
         self.feed_next = next_url
         added: list[Row] = []
         for row in rows:
