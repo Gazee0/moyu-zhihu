@@ -124,7 +124,13 @@ class CommentsScreen(Screen):
         self.update_status()
 
     def _comment_text(self, comment: Comment, width: int) -> Text:
+        expanded = comment.cid in self.expanded
         text = Text()
+        # 有回复的评论前面加折叠三角；没有回复的留出等宽空格保持对齐
+        if comment.child_count > 0 or expanded:
+            text.append("▾ " if expanded else "▸ ", style="dim")
+        else:
+            text.append("  ")
         text.append_text(avatar(comment.author))
         text.append(comment.author, style="bold")
         meta = []
