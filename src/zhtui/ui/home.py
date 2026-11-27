@@ -1,0 +1,221 @@
+"""主屏：左侧列表 + 右侧预览。
+
+B2 先接热榜；推荐流在同一个列表壳子里继续加。
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from rich.cells import cell_len
+from rich.text import Text
+from textual import work
+from textual.binding import Binding
+from textual.app import ComposeResult
+from textual.containers import Horizontal, VerticalScroll
+from textual.screen import Screen
+from textual.widgets import Footer, Label, ListItem, ListView, Static
+
+from ..api.client import ApiError, AuthError, RiskBlocked
+from ..api.endpoints import fetch_hot
+from ..api.models import HotItem
+
+
+class HomeScreen(Screen):
+    BINDINGS = [
+        ("q", "app.quit", "退出"),
+        ("question_mark", "app.help", "帮助"),
+        ("1", "tab_hot", "热榜"),
+        ("2", "tab_feed", "推荐"),
+        ("r", "reload", "刷新"),
+        ("s", "app.settings", "设置"),
+        ("l", "app.login", "登录"),
+        ("m", "app.boss", "老板键"),
+        Binding("j", "down", "下移", show=False),
+        Binding("k", "up", "上移", show=False),
+    ]
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.items: list[HotItem] = []
+        self.mode = "hot"
+        self.busy = False
+
+    # ---- 布局 ----
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="topbar"):
+            yield Static(Text("知乎 · 摸鱼", style="bold"), id="brand")
+            yield Static("未登录", id="who")
+        yield Static(id="tabs")
+        with Horizontal(id="main"):
+            yield ListView(id="list")
+            with VerticalScroll(id="preview"):
+                yield Static(id="preview-body")
+        yield Static(id="statusbar")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.show_identity()
+        self.render_tabs()
+        self.load_hot()
+
+    # ---- 顶栏 / 标签 ----
+
+    def show_identity(self) -> None:
+        session = self.app.session
+        who = self.query_one("#who", Static)
+        who.update(Text(f"● {session.name}", style="dim") if session else Text("未登录", style="dim"))
+
+    def render_tabs(self) -> None:
+        tabs = Text()
+        hot_style = "reverse bold" if self.mode == "hot" else "dim"
+        feed_style = "reverse bold" if self.mode == "feed" else "dim"
+        tabs.append(" 1 热榜 ", style=hot_style)
+        tabs.append("   ")
+        tabs.append(" 2 推荐 ", style=feed_style)
+        self.query_one("#tabs", Static).update(tabs)
+
+    def set_status(self, message: str, *, error: bool = False) -> None:
+        style = "bold red" if error else "dim"
+        self.query_one("#statusbar", Static).update(Text(message, style=style))
+
+    # ---- 数据 ----
+
+    @work(thread=True, exclusive=True, group="hot")
+    def load_hot(self) -> None:
+        self.busy = True
+        self._post(self.set_status, "热榜加载中…")
+        self._post(self.show_message, Text("加载中…", style="dim"))
+        try:
+            items = fetch_hot(self.app.api, limit=50)
+        except AuthError:
+            self._post(self.app.require_login)
+            return
+        except RiskBlocked as exc:
+            self._post(self.fail, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
+            return
+        except ApiError as exc:
+            self._post(self.fail, f"加载失败：{exc}", "按 r 重试")
+            return
+        self._post(self.show_hot, items)
+
+    def show_hot(self, items: list[HotItem]) -> None:
+        self.busy = False
+        self.items = items
+        if not items:
+            self.query_one("#list", ListView).clear()
+            self.show_message(Text("热榜是空的，按 r 重试", style="dim"))
+            self.set_status("热榜为空")
+            return
+        self.fill_rows(select=0)
+        stamp = datetime.now().strftime("%H:%M")
+        self.set_status(f"热榜 {len(items)} 条 · 更新于 {stamp}")
+
+    def fill_rows(self, select: int | None = None) -> None:
+        """按当前列表宽度重排每一行（窗口变窄/变宽时会重排）。"""
+        lv = self.query_one("#list", ListView)
+        keep = select if select is not None else (lv.index or 0)
+        width = max(16, lv.size.width - 2)
+        lv.clear()
+        for index, item in enumerate(self.items, 1):
+            lv.append(ListItem(Label(self._row_text(index, item, width))))
+        if self.items:
+            lv.index = min(keep, len(self.items) - 1)
+            self.update_preview(lv.index or 0)
+
+    def _row_text(self, index: int, item: HotItem, width: int) -> Text:
+        """序号 + 标题 + 热度，标题过长用省略号截断，别把热度挤掉。"""
+        prefix = f"{index:>2} "
+        # 窄屏优先保证标题可读，够宽才带热度
+        heat = f"  {item.heat}" if item.heat and width >= 44 else ""
+        budget = width - cell_len(prefix) - cell_len(heat)
+        title = item.title
+        if budget < 8:  # 太窄就不要热度了，优先保证标题
+            heat = ""
+            budget = width - cell_len(prefix)
+        if cell_len(title) > budget:
+            truncated = Text(title)
+            truncated.truncate(budget, overflow="ellipsis")  # 原地修改，无返回值
+            title = truncated.plain
+        text = Text()
+        text.append(prefix, style="dim")
+        text.append(title)
+        if heat:
+            text.append(heat, style="dim")
+        return text
+
+    def on_resize(self, event) -> None:
+        if self.items:
+            self.fill_rows()
+
+    # ---- 预览 ----
+
+    def update_preview(self, index: int) -> None:
+        if not (0 <= index < len(self.items)):
+            return
+        item = self.items[index]
+        text = Text()
+        text.append(item.title + "\n\n", style="bold")
+        meta = []
+        if item.heat:
+            meta.append(item.heat)
+        if item.answers:
+            meta.append(f"新增回答 {item.answers}")
+        if item.followers:
+            meta.append(f"新增关注 {item.followers}")
+        if meta:
+            text.append("   ".join(meta) + "\n\n", style="dim")
+        text.append("Enter 查看回答\n", style="dim")
+        text.append(f"zhihu.com/question/{item.qid}", style="dim italic")
+        self.query_one("#preview-body", Static).update(text)
+
+    def show_message(self, message: Text) -> None:
+        self.query_one("#preview-body", Static).update(message)
+
+    def fail(self, message: str, hint: str) -> None:
+        self.busy = False
+        self.set_status(message, error=True)
+        self.show_message(Text(f"{message}\n\n{hint}", style="dim"))
+
+    # ---- 交互 ----
+
+    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        if event.list_view.index is not None:
+            self.update_preview(event.list_view.index)
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        self.set_status("阅读页在 B5 接入")
+
+    def action_reload(self) -> None:
+        if self.mode == "hot":
+            self.load_hot()
+        else:
+            self.set_status("推荐流在下一步接入")
+
+    def action_tab_hot(self) -> None:
+        self.mode = "hot"
+        self.render_tabs()
+        if self.items:
+            self.query_one("#list", ListView).focus()
+        else:
+            self.load_hot()
+
+    def action_tab_feed(self) -> None:
+        self.set_status("推荐流在下一步接入")
+
+    def action_down(self) -> None:
+        self.query_one("#list", ListView).action_cursor_down()
+
+    def action_up(self) -> None:
+        self.query_one("#list", ListView).action_cursor_up()
+
+    # ---- worker 线程回主线程 ----
+
+    def _post(self, fn, *args) -> None:
+        if not self.is_mounted:
+            return
+        try:
+            self.app.call_from_thread(fn, *args)
+        except RuntimeError:
+            pass

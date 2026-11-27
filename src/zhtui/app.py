@@ -1,6 +1,6 @@
-"""应用入口与主屏骨架（B0）。
+"""应用入口：主题、会话、屏幕栈、全局动作。
 
-现在只有外壳：顶栏、标签栏、占位区、状态栏。后续块往里填列表、阅读器、评论。
+主屏在 `ui/home.py`，登录在 `ui/login.py`，这里只做装配。
 """
 
 from __future__ import annotations
@@ -8,20 +8,23 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import webbrowser
 from pathlib import Path
 
 from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.screen import ModalScreen, Screen
-from textual.widgets import Footer, Label, Static
+from textual.containers import Vertical, VerticalScroll
+from textual.screen import ModalScreen
+from textual.widgets import Label, Static
 
 from . import __version__
+from .api.client import ApiError, AuthError, Client
 from .config import APP_NAME, Config, config_file
-from .session import Session, load_session
+from .session import Session, clear_session, load_session
 from .theme import THEMES
-from .ui.login import CookieModal, LoginScreen
+from .ui.home import HomeScreen
+from .ui.login import LoginScreen
 
 PROJECT_HINT = "https://github.com/edy/zhtui"
 
@@ -70,71 +73,8 @@ class HelpScreen(ModalScreen):
             yield Static("Esc 关闭", id="dialog-hint")
 
 
-class HomeScreen(Screen):
-    """主屏占位：B4 会替换成「列表 + 预览」双栏。"""
-
-    BINDINGS = [
-        ("q", "app.quit", "退出"),
-        ("question_mark", "app.help", "帮助"),
-        ("s", "settings", "设置"),
-        ("l", "login", "登录"),
-        ("m", "boss", "老板键"),
-    ]
-
-    def compose(self) -> ComposeResult:
-        with Horizontal(id="topbar"):
-            yield Static(Text("知乎 · 摸鱼", style="bold"), id="brand")
-            yield Static("未登录", id="who")
-        yield Static(id="tabs")
-        with Vertical(id="body"):
-            yield Static(id="placeholder")
-        yield Static(id="statusbar")
-        yield Footer()
-
-    def on_mount(self) -> None:
-        self.show_identity()
-        tabs = Text()
-        tabs.append(" 1 热榜 ", style="reverse bold")
-        tabs.append("   ")
-        tabs.append(" 2 推荐 ", style="dim")
-        self.query_one("#tabs", Static).update(tabs)
-
-        self.query_one("#placeholder", Static).update(self._placeholder())
-        self.set_status(f"骨架就绪 · 配置 {config_file()}")
-
-    def _placeholder(self) -> Text:
-        t = Text(justify="center")
-        t.append(f"\n  zhtui v{__version__}  \n\n", style="bold")
-        t.append("外壳已就绪，等待填入内容\n\n", style="dim")
-        t.append("B1 扫码登录  →  B2 接口客户端  →  B3 渲染管道\n", style="dim")
-        t.append("B4 列表双栏  →  B5 阅读页  →  B6 评论  →  B7 设置\n\n", style="dim")
-        t.append("按 ? 查看帮助\n", style="dim")
-        return t
-
-    def show_identity(self) -> None:
-        """顶栏右侧显示登录用户。"""
-        session = self.app.session
-        who = self.query_one("#who", Static)
-        who.update(Text(f"● {session.name}", style="dim") if session else Text("未登录", style="dim"))
-
-    def set_status(self, message: str) -> None:
-        self.query_one("#statusbar", Static).update(Text(message, style="dim"))
-
-    def action_settings(self) -> None:
-        self.set_status("设置页在 B7 实现")
-
-    def action_login(self) -> None:
-        if self.app.session:
-            self.set_status("已登录（退出登录在 B7 设置页）")
-        else:
-            self.app.push_screen(LoginScreen())
-
-    def action_boss(self) -> None:
-        self.set_status("老板键在 B8 实现")
-
-
 class ZhtuiApp(App):
-    """应用根对象：注册主题、加载配置、挂主屏。"""
+    """应用根对象。"""
 
     TITLE = "知乎"
     SUB_TITLE = "摸鱼版"
@@ -157,18 +97,20 @@ class ZhtuiApp(App):
         background: $surface;
         color: $text-muted;
     }
-    #body {
-        height: 1fr;
-        padding: 1 2;
-        align: center middle;
+    #main { height: 1fr; }
+    #list {
+        width: 45%;
+        background: $surface;
+        border: none;
+        padding: 0;
     }
-    #placeholder {
-        width: 100%;
-        height: auto;
-        border: round $primary;
-        padding: 1 2;
-        content-align: center middle;
+    #list Label { text-wrap: nowrap; }
+    #preview {
+        width: 1fr;
+        padding: 0 1;
+        border-left: solid $panel;
     }
+    #preview-body { height: auto; padding: 1 1; }
     #statusbar {
         height: 1;
         padding: 0 1;
@@ -214,9 +156,12 @@ class ZhtuiApp(App):
         super().__init__()
         self.config = config or Config.load()
         self.session: Session | None = load_session() if session is _UNSET else session  # type: ignore[assignment]
+        self._api: Client | None = None
         for theme in THEMES.values():
             self.register_theme(theme)
         self.theme = self.config.theme
+
+    # ---- 生命周期 ----
 
     def on_mount(self) -> None:
         self.push_screen(HomeScreen() if self.session else LoginScreen())
@@ -226,44 +171,81 @@ class ZhtuiApp(App):
     @work(thread=True, group="profile")
     def load_profile(self) -> None:
         """导入的登录态没有昵称，启动后补一次 /me。"""
-        from .api.client import Client
-
         session = self.session
         if not session:
             return
-        client = Client(session.cookies)
         try:
-            client.fill_missing_cookies()
-            user = client.me()
-        except Exception:
+            user = self.api.me()
+        except (AuthError, ApiError):
             return
-        finally:
-            client.close()
-        session.cookies = client.cookies or session.cookies
+        session.cookies = self.api.cookies or session.cookies
         session.user = user
         session.save()
         self.call_from_thread(self.refresh_identity)
 
     def refresh_identity(self) -> None:
         try:
-            home = self.screen.query_one(HomeScreen)
+            self.screen.query_one(HomeScreen)
         except Exception:
             return
-        home.show_identity()
+        self.screen.show_identity()
+
+    # ---- 接口客户端 ----
+
+    @property
+    def api(self) -> Client:
+        """按当前登录态懒建客户端。调用方应在 worker 线程里用。"""
+        if self._api is None:
+            if not self.session:
+                raise AuthError("未登录")
+            client = Client(self.session.cookies)
+            client.fill_missing_cookies()
+            self._api = client
+        return self._api
+
+    def require_login(self) -> None:
+        """登录失效：清掉本地登录态，回登录页。"""
+        clear_session()
+        self.session = None
+        self._api = None
+        if not isinstance(self.screen, LoginScreen):
+            self.switch_screen(LoginScreen())
 
     def on_logged_in(self, session: Session) -> None:
         """登录成功：换掉登录页，回主屏。"""
         self.session = session
+        self._api = None
         self.switch_screen(HomeScreen())
 
-    def open_url(self, url: str) -> None:
-        import webbrowser
+    # ---- 全局动作 ----
 
+    def open_url(self, url: str) -> None:
         webbrowser.open(url)
 
     def action_help(self) -> None:
         if not isinstance(self.screen, HelpScreen):
             self.push_screen(HelpScreen())
+
+    def action_settings(self) -> None:
+        self.notify_once("设置页在 B7 实现")
+
+    def action_boss(self) -> None:
+        self.notify_once("老板键在 B8 实现")
+
+    def action_login(self) -> None:
+        if self.session:
+            self.notify_once("已登录；退出登录在 B7 设置页")
+        elif not isinstance(self.screen, LoginScreen):
+            self.push_screen(LoginScreen())
+
+    def notify_once(self, message: str) -> None:
+        """把提示写到当前屏幕的状态栏（没有就退回 toast）。"""
+        try:
+            bar = self.screen.query_one("#statusbar", Static)
+        except Exception:
+            self.notify(message)
+            return
+        bar.update(Text(message, style="dim"))
 
 
 def main(argv: list[str] | None = None) -> None:

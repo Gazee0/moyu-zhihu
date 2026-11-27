@@ -1,29 +1,26 @@
-"""外壳冒烟测试：应用能挂载、主题生效、按键能退出。"""
+"""外壳：挂载、帮助、登录态补昵称、登录后主屏。"""
 
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 
 import pytest
 
-from zhtui.app import HelpScreen, HomeScreen, ZhtuiApp
+from zhtui.api.models import HotItem
+from zhtui.app import HelpScreen, ZhtuiApp
 from zhtui.config import Config
+from zhtui.session import Session
+from zhtui.ui.home import HomeScreen
+from zhtui.ui.login import LoginScreen
 
 
-@pytest.fixture(autouse=True)
-def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ZHTUI_CONFIG_DIR", str(tmp_path))
-
-
-def test_mounts_and_quits() -> None:
+def test_mounts_as_guest_and_quits() -> None:
     async def run() -> None:
-        app = ZhtuiApp(config=Config(theme="light"))
+        app = ZhtuiApp(config=Config(theme="light"), session=None)
         async with app.run_test() as pilot:
             await pilot.pause()
-            assert isinstance(app.screen, HomeScreen)
+            assert isinstance(app.screen, LoginScreen)
             assert app.theme == "light"
-            assert app.screen.query_one("#statusbar")
             await pilot.press("q")
 
     asyncio.run(run())
@@ -31,7 +28,7 @@ def test_mounts_and_quits() -> None:
 
 def test_help_modal_opens_and_closes() -> None:
     async def run() -> None:
-        app = ZhtuiApp(config=Config())
+        app = ZhtuiApp(config=Config(), session=None)
         async with app.run_test() as pilot:
             await pilot.pause()
             await pilot.press("question_mark")
@@ -39,27 +36,23 @@ def test_help_modal_opens_and_closes() -> None:
             assert isinstance(app.screen, HelpScreen)
             await pilot.press("escape")
             await pilot.pause()
-            assert isinstance(app.screen, HomeScreen)
+            assert isinstance(app.screen, LoginScreen)
 
     asyncio.run(run())
 
 
-def test_renders_placeholder_copy() -> None:
+def test_logged_in_session_shows_home() -> None:
     async def run() -> None:
-        app = ZhtuiApp(config=Config())
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         async with app.run_test() as pilot:
             await pilot.pause()
-            text = app.screen.query_one("#placeholder").content.plain
-            assert "zhtui v" in text
-            assert "B1" in text
+            assert isinstance(app.screen, HomeScreen)
+            assert "小明" in app.screen.query_one("#who").content.plain
 
     asyncio.run(run())
 
 
 def test_imported_session_fills_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    """导入的登录态没有昵称，启动后应异步补上。"""
-    from zhtui.session import Session
-
     monkeypatch.setattr("zhtui.api.client.Client.me", lambda self: {"name": "导入用户"})
     monkeypatch.setattr("zhtui.api.client.Client.fill_missing_cookies", lambda self: None)
 
@@ -73,7 +66,30 @@ def test_imported_session_fills_name(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             assert app.session is not None
             assert app.session.user.get("name") == "导入用户"
-            who = app.screen.query_one("#who").content.plain
-            assert "导入用户" in who
+            assert "导入用户" in app.screen.query_one("#who").content.plain
+
+    asyncio.run(run())
+
+
+def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    items = [
+        HotItem(qid="1", title="如何看待某某事件", heat="1.2万 热度", answers=12),
+        HotItem(qid="2", title="为什么年轻人", heat="9800 热度"),
+    ]
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: items)
+
+    async def run() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test() as pilot:
+            for _ in range(50):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list").children:
+                    break
+            assert len(app.screen.query_one("#list").children) == 2
+            preview = app.screen.query_one("#preview-body").content.plain
+            assert "如何看待某某事件" in preview
+            assert "1.2万 热度" in preview
+            assert "qid" not in preview
 
     asyncio.run(run())

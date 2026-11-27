@@ -1,0 +1,50 @@
+"""业务接口：热榜（B2 第一条竖线），后续块继续往这里加。"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .client import API_V4, BASE, ApiError, AuthError, Client, RiskBlocked
+from .models import HotItem
+
+HOT_RANK = f"{API_V4}/creators/rank/hot"
+HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
+
+
+def fetch_hot(client: Client, limit: int = 50) -> list[HotItem]:
+    """热榜。
+
+    主接口是创作者热榜，字段更全；失败时退回全站热榜。两者形态不同，
+    由 HotItem 的两个 from_* 归一化。
+    登录失效与风控要原样抛出，不能当成"接口坏了"去走备用。
+    """
+    try:
+        data = client.get(HOT_RANK, params={"domain": 0, "limit": limit})
+        items = _collect(data, HotItem.from_rank)
+        if items:
+            return items
+    except (AuthError, RiskBlocked):
+        raise
+    except ApiError:
+        pass
+
+    data = client.get(HOT_BILLBOARD, params={"limit": limit})
+    return _collect(data, HotItem.from_billboard)
+
+
+def _collect(data: Any, parser) -> list[HotItem]:
+    if not isinstance(data, dict):
+        return []
+    rows = data.get("data")
+    if not isinstance(rows, list):
+        return []
+    items: list[HotItem] = []
+    seen: set[str] = set()
+    for raw in rows:
+        if not isinstance(raw, dict):
+            continue
+        item = parser(raw)
+        if item and item.qid not in seen:
+            seen.add(item.qid)
+            items.append(item)
+    return items
