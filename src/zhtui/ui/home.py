@@ -249,7 +249,7 @@ class HomeScreen(Screen):
             self._post(self.set_status, "推荐加载中…")
             self._post(self.show_message, Text("加载中…", style="dim"))
         else:
-            self._post(self.set_status, "加载更多推荐…")
+            self._post(self.set_status, "加载中…")
         try:
             items, nxt = fetch_recommend(self.app.api, next_url=next_url, limit=10)
         except AuthError:
