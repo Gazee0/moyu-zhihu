@@ -117,6 +117,8 @@ class HomeScreen(Screen):
         self.feed_rows: list[Row] = []
         self.feed_next: str | None = None
         self.feed_keys: set[str] = set()
+        # 两个标签各自记住自己的选中位置，互不影响
+        self.selection: dict[str, int] = {"feed": 0, "hot": 0}
         self.feed_expanded: set[str] = set()
         self.busy = False
         self._preview_seq = 0
@@ -237,7 +239,7 @@ class HomeScreen(Screen):
             self.set_status("热榜为空")
             return
         self.remove_class("feed-mode")
-        self.fill_rows(select=0)
+        self.fill_rows(select=self.selection["hot"])
         self.set_status(f"热榜 {len(rows)} 条 · 更新于 {self._stamp()}")
 
     # ---- 数据：推荐 ----
@@ -288,7 +290,7 @@ class HomeScreen(Screen):
             # 续页只追加，不重建列表，选中态/竖线不会丢
             self.append_rows(added)
         else:
-            self.fill_rows(select=0)
+            self.fill_rows(select=self.selection["feed"])
         self.refresh_status_after_feed()
 
     # ---- 列表 ----
@@ -586,6 +588,7 @@ class HomeScreen(Screen):
         index = event.list_view.index
         if index is None:
             return
+        self.selection[self.mode] = index
         self.update_preview(index)
         # 推荐流滚到底自动续拉
         if self.mode == "feed" and index >= len(self.rows) - 1 and self.feed_next and not self.busy:
@@ -652,7 +655,7 @@ class HomeScreen(Screen):
         self.remove_class("feed-mode")
         self.render_tabs()
         if self.hot_rows:
-            self.fill_rows(select=self.query_one("#list", ListView).index)
+            self.fill_rows(select=self.selection["hot"])
             self.refresh_status()
             self.query_one("#list", ListView).focus()
         else:
@@ -667,7 +670,7 @@ class HomeScreen(Screen):
         self.hide_image()
         self.render_tabs()
         if self.feed_rows:
-            self.fill_rows(select=self.query_one("#list", ListView).index)
+            self.fill_rows(select=self.selection["feed"])
             self.refresh_status()
             self.query_one("#list", ListView).focus()
         else:

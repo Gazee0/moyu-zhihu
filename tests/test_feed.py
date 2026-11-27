@@ -333,3 +333,63 @@ def test_append_keeps_selection(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "-highlight" in view.children[0].classes, "选中竖线不应消失"
 
     asyncio.run(go())
+
+
+def test_tabs_keep_independent_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """推荐和热榜各自记住选中位置，切来切去互不影响。"""
+    from zhtui.api.models import HotItem
+    from zhtui.app import ZhtuiApp
+
+    feed = [
+        FeedItem.from_raw(
+            {"target": {"type": "answer", "id": i, "excerpt": "x", "content": "<p>c</p>",
+                        "author": {"name": f"作者{i}"}, "question": {"id": i, "title": f"推荐{i}"}}}
+        )
+        for i in range(1, 4)
+    ]
+    hot = [HotItem(qid=str(i), title=f"热榜{i}", heat=f"{i} 万热度") for i in range(1, 4)]
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: hot)
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: (feed, None)
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            view = app.screen.query_one("#list")
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) == 3:
+                    break
+            view.index = 2
+            await pilot.pause()
+
+            await pilot.press("2")  # 切热榜
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) == 3 and "热榜1" in view.children[0].query_one("Label").content.plain:
+                    break
+            view.index = 0
+            await pilot.pause()
+
+            await pilot.press("1")  # 切回推荐
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if "推荐1" in view.children[0].query_one("Label").content.plain:
+                    break
+            assert view.index == 2, "推荐应记得自己停在第 3 条"
+
+            await pilot.press("2")
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if "热榜1" in view.children[0].query_one("Label").content.plain:
+                    break
+            assert view.index == 0, "热榜应记得自己停在第 1 条"
+        return app
+
+    asyncio.run(go())
