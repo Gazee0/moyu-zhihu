@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,16 @@ def config_dir() -> Path:
 
 def config_file() -> Path:
     return config_dir() / "config.json"
+
+
+def cache_dir() -> Path:
+    """缓存目录（图片、二维码等），可用 ZHTUI_CACHE_DIR 覆盖。"""
+    override = os.environ.get("ZHTUI_CACHE_DIR")
+    if override:
+        return Path(override)
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / APP_NAME
+    return Path.home() / ".cache" / APP_NAME
 
 
 @dataclass(slots=True)

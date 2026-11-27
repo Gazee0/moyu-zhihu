@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from rich.text import Text
+from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
@@ -18,9 +19,13 @@ from textual.widgets import Footer, Label, Static
 
 from . import __version__
 from .config import APP_NAME, Config, config_file
+from .session import Session, load_session
 from .theme import THEMES
+from .ui.login import CookieModal, LoginScreen
 
 PROJECT_HINT = "https://github.com/edy/zhtui"
+
+_UNSET = object()  # 区分「没传 session」与「明确要求未登录」
 
 
 class HelpScreen(ModalScreen):
@@ -30,7 +35,7 @@ class HelpScreen(ModalScreen):
 
     def compose(self) -> ComposeResult:
         body = Text()
-        body.append(f"知乎终端 zz   v{__version__}\n\n", style="bold")
+        body.append(f"知乎终端 zht   v{__version__}\n\n", style="bold")
 
         body.append("快捷键\n", style="bold")
         for keys, desc in (
@@ -72,6 +77,7 @@ class HomeScreen(Screen):
         ("q", "app.quit", "退出"),
         ("question_mark", "app.help", "帮助"),
         ("s", "settings", "设置"),
+        ("l", "login", "登录"),
         ("m", "boss", "老板键"),
     ]
 
@@ -86,6 +92,7 @@ class HomeScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
+        self.show_identity()
         tabs = Text()
         tabs.append(" 1 热榜 ", style="reverse bold")
         tabs.append("   ")
@@ -104,11 +111,23 @@ class HomeScreen(Screen):
         t.append("按 ? 查看帮助\n", style="dim")
         return t
 
+    def show_identity(self) -> None:
+        """顶栏右侧显示登录用户。"""
+        session = self.app.session
+        who = self.query_one("#who", Static)
+        who.update(Text(f"● {session.name}", style="dim") if session else Text("未登录", style="dim"))
+
     def set_status(self, message: str) -> None:
         self.query_one("#statusbar", Static).update(Text(message, style="dim"))
 
     def action_settings(self) -> None:
         self.set_status("设置页在 B7 实现")
+
+    def action_login(self) -> None:
+        if self.app.session:
+            self.set_status("已登录（退出登录在 B7 设置页）")
+        else:
+            self.app.push_screen(LoginScreen())
 
     def action_boss(self) -> None:
         self.set_status("老板键在 B8 实现")
@@ -156,6 +175,20 @@ class ZhtuiApp(App):
         background: $panel;
         color: $text-muted;
     }
+    #login {
+        height: 1fr;
+        padding: 0 1;
+        align: center middle;
+    }
+    #login-title { text-style: bold; margin-bottom: 1; }
+    .compact #login { padding: 0; }
+    .compact #login-title { display: none; }
+    #qr { height: auto; width: auto; }
+    #login-status { margin-top: 1; }
+    #login-hint { color: $text-muted; }
+    #dialog-note { color: $text-muted; margin-bottom: 1; }
+    #cookie-input { border: tall $primary; }
+    #dialog-error { height: auto; min-height: 1; }
     HelpScreen { align: center middle; }
     #dialog {
         width: 64;
@@ -173,15 +206,60 @@ class ZhtuiApp(App):
     BINDINGS = [("q", "quit", "退出"), ("question_mark", "help", "帮助")]
     ENABLE_COMMAND_PALETTE = False
 
-    def __init__(self, config: Config | None = None) -> None:
+    def __init__(
+        self,
+        config: Config | None = None,
+        session: Session | None | object = _UNSET,
+    ) -> None:
         super().__init__()
         self.config = config or Config.load()
+        self.session: Session | None = load_session() if session is _UNSET else session  # type: ignore[assignment]
         for theme in THEMES.values():
             self.register_theme(theme)
         self.theme = self.config.theme
 
     def on_mount(self) -> None:
-        self.push_screen(HomeScreen())
+        self.push_screen(HomeScreen() if self.session else LoginScreen())
+        if self.session and not self.session.user:
+            self.load_profile()
+
+    @work(thread=True, group="profile")
+    def load_profile(self) -> None:
+        """导入的登录态没有昵称，启动后补一次 /me。"""
+        from .api.client import Client
+
+        session = self.session
+        if not session:
+            return
+        client = Client(session.cookies)
+        try:
+            client.fill_missing_cookies()
+            user = client.me()
+        except Exception:
+            return
+        finally:
+            client.close()
+        session.cookies = client.cookies or session.cookies
+        session.user = user
+        session.save()
+        self.call_from_thread(self.refresh_identity)
+
+    def refresh_identity(self) -> None:
+        try:
+            home = self.screen.query_one(HomeScreen)
+        except Exception:
+            return
+        home.show_identity()
+
+    def on_logged_in(self, session: Session) -> None:
+        """登录成功：换掉登录页，回主屏。"""
+        self.session = session
+        self.switch_screen(HomeScreen())
+
+    def open_url(self, url: str) -> None:
+        import webbrowser
+
+        webbrowser.open(url)
 
     def action_help(self) -> None:
         if not isinstance(self.screen, HelpScreen):
@@ -189,8 +267,8 @@ class ZhtuiApp(App):
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="zz", description="知乎终端客户端（摸鱼版）")
-    parser.add_argument("--version", action="version", version=f"zhtui {__version__}")
+    parser = argparse.ArgumentParser(prog="zht", description="知乎终端客户端（摸鱼版）")
+    parser.add_argument("--version", action="version", version=f"zht {__version__}")
     parser.add_argument(
         "--config-dir",
         metavar="DIR",

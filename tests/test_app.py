@@ -54,3 +54,26 @@ def test_renders_placeholder_copy() -> None:
             assert "B1" in text
 
     asyncio.run(run())
+
+
+def test_imported_session_fills_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """导入的登录态没有昵称，启动后应异步补上。"""
+    from zhtui.session import Session
+
+    monkeypatch.setattr("zhtui.api.client.Client.me", lambda self: {"name": "导入用户"})
+    monkeypatch.setattr("zhtui.api.client.Client.fill_missing_cookies", lambda self: None)
+
+    async def run() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "zc0"}))
+        async with app.run_test() as pilot:
+            for _ in range(50):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.session and app.session.user:
+                    break
+            assert app.session is not None
+            assert app.session.user.get("name") == "导入用户"
+            who = app.screen.query_one("#who").content.plain
+            assert "导入用户" in who
+
+    asyncio.run(run())

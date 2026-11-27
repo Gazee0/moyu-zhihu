@@ -7,7 +7,7 @@
 
 ## 计划中的能力
 
-- 扫码登录：二维码直接画在终端里，扫码即登录
+- 扫码登录：二维码直接画在终端里，扫码即登录；终端太小时可另存 PNG 打开扫
 - 热榜、推荐：分页浏览，右侧即时预览
 - 问题详情、回答列表、评论（含子评论）阅读
 - 设置：深色 / 浅色主题，图片模式（有图 / 无图）
@@ -20,7 +20,7 @@
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m zhtui        # 或安装后直接运行 zz
+.venv/bin/python -m zhtui        # 或安装后直接运行 zht
 .venv/bin/pytest
 ```
 
