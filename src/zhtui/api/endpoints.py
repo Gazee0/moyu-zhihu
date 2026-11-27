@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .client import API_V4, BASE, ApiError, AuthError, Client, RiskBlocked
-from .models import HotItem
+from .models import Answer, Author, HotItem, Question
 
 HOT_RANK = f"{API_V4}/creators/rank/hot"
 HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
@@ -60,3 +60,77 @@ def _collect(data: Any, parser) -> list[HotItem]:
             seen.add(item.qid)
             items.append(item)
     return items
+
+
+ANSWER_INCLUDE = (
+    "data[*].content,voteup_count,comment_count,created_time,updated_time,author,"
+    "question.detail,question.title,question.answer_count,question.follower_count"
+)
+
+
+def fetch_answers(
+    client: Client,
+    qid: str,
+    *,
+    offset: int = 0,
+    limit: int = 10,
+    sort_by: str = "default",
+) -> tuple[Question, list[Answer], bool]:
+    """问题详情 + 回答列表。
+
+    问题描述藏在回答列表的 `question.detail` 里——`/api/v4/questions/{id}` 已经
+    被知乎收紧成 403 了，这里是实测可用的绕法。
+    返回 (问题, 回答列表, 是否还有更多)。
+    """
+    data = client.get(
+        f"{API_V4}/questions/{qid}/answers",
+        params={
+            "include": ANSWER_INCLUDE,
+            "offset": offset,
+            "limit": limit,
+            "sort_by": sort_by,
+        },
+    )
+    rows = data.get("data") if isinstance(data, dict) else None
+    rows = rows if isinstance(rows, list) else []
+
+    question = Question(qid=str(qid))
+    answers: list[Answer] = []
+    for raw in rows:
+        if not isinstance(raw, dict):
+            continue
+        meta = raw.get("question") if isinstance(raw.get("question"), dict) else {}
+        if meta and not question.title:
+            question.title = str(meta.get("title") or "")
+            question.detail_html = str(meta.get("detail") or "")
+            question.answer_count = _as_int(meta.get("answer_count"))
+            question.follower_count = _as_int(meta.get("follower_count"))
+        author = raw.get("author") if isinstance(raw.get("author"), dict) else {}
+        answers.append(
+            Answer(
+                aid=str(raw.get("id") or ""),
+                qid=str(qid),
+                question_title=question.title,
+                author=Author(
+                    name=str(author.get("name") or "匿名用户"),
+                    url_token=str(author.get("url_token") or ""),
+                    headline=str(author.get("headline") or ""),
+                ),
+                content_html=str(raw.get("content") or ""),
+                votes=_as_int(raw.get("voteup_count")),
+                comments=_as_int(raw.get("comment_count")),
+                created=_as_int(raw.get("created_time")),
+                updated=_as_int(raw.get("updated_time")),
+            )
+        )
+
+    paging = data.get("paging") if isinstance(data, dict) else None
+    has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
+    return question, answers, has_more
+
+
+def _as_int(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0

@@ -1,0 +1,62 @@
+"""知乎 HTML → 终端富文本。"""
+
+from __future__ import annotations
+
+from zhtui.render import html as h
+
+
+def test_paragraphs_separated_by_blank_line() -> None:
+    text = h.render("<p>第一段</p><p>第二段</p>").plain
+    assert "第一段\n\n第二段" in text
+
+
+def test_headings_are_bold() -> None:
+    art = h.render("<h2>小标题</h2><p>正文</p>")
+    assert "小标题" in art.plain
+    styles = [str(span.style) for span in art.spans]
+    assert any("bold" in s for s in styles)
+
+
+def test_list_items_become_bullets() -> None:
+    text = h.render("<ul><li>甲</li><li>乙</li></ul>").plain
+    assert "• 甲" in text
+    assert "• 乙" in text
+
+
+def test_blockquote_is_marked() -> None:
+    text = h.render("<blockquote><p>引用内容</p></blockquote>").plain
+    assert "▎" in text
+    assert "引用内容" in text
+
+
+def test_math_tex_wrapped() -> None:
+    text = h.render('<p>公式 <span data-tex="x^2">x^2</span> 结束</p>').plain
+    assert "「x^2」" in text
+
+
+def test_external_link_unwrapped() -> None:
+    art = h.render('<p><a href="https://link.zhihu.com/?target=https%3A//example.com/a">点我</a></p>')
+    assert "点我" in art.plain
+    links = [span.style.link for span in art.spans if span.style and span.style.link]
+    assert "https://example.com/a" in links
+
+
+def test_image_becomes_placeholder() -> None:
+    text = h.render('<figure><img src="https://pic1.zhimg.com/x.jpg"></figure>').plain
+    assert "[图片 1]" in text
+    assert "链接" in text
+
+
+def test_script_and_style_ignored() -> None:
+    text = h.render("<style>.a{}</style><p>正文</p><script>1</script>").plain
+    assert "正文" in text
+    assert ".a" not in text
+
+
+def test_plain_helper_strips_markup() -> None:
+    assert h.plain("<p>你好<b>世界</b></p>").strip() == "你好世界"
+
+
+def test_empty_html() -> None:
+    assert h.render("").plain == ""
+    assert h.render(None).plain == ""

@@ -146,6 +146,21 @@ class ZhtuiApp(App):
         background: $panel;
         color: $text-muted;
     }
+    #reader { height: 1fr; }
+    #question-panel {
+        height: auto;
+        padding: 0 1;
+        background: $surface;
+        border-bottom: solid $panel;
+    }
+    #answers { height: 1fr; padding: 0 0; }
+    #answers Label { width: 100%; }
+    #reader-status {
+        height: 1;
+        padding: 0 1;
+        background: $panel;
+        color: $text-muted;
+    }
     #login {
         height: 1fr;
         padding: 0 1;

@@ -1,0 +1,247 @@
+"""知乎富文本 HTML → Rich Text。
+
+知乎正文是一堆 <p>/<figure>/<blockquote>/<ul>/<li>/<span data-tex>/<img> 的组合。
+这里用 HTMLParser 一次扫描，直接产出带样式的 Text：
+
+- 段落、标题、列表、引用、代码块、表格按块级处理，块之间留空行
+- 公式（span[data-tex]）用「…」包起来，斜体
+- 图片按"图片模式"输出占位：无图时只留一行链接
+- 外链还原（link.zhihu.com/?target=…）
+
+宽高/换行由调用方（Static）负责，这里只负责文本与样式。
+"""
+
+from __future__ import annotations
+
+import re
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, unquote, urlparse
+
+from rich.style import Style
+from rich.text import Text
+
+BLOCK = {"p", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "figure", "ul", "ol", "table", "pre"}
+HEADING = {"h1", "h2", "h3", "h4", "h5", "h6"}
+INLINE = {
+    "b": Style(bold=True),
+    "strong": Style(bold=True),
+    "i": Style(italic=True),
+    "em": Style(italic=True),
+    "u": Style(underline=True),
+    "s": Style(strike=True),
+    "del": Style(strike=True),
+    "code": Style(bold=True),
+}
+SKIP = {"script", "style", "noscript"}
+
+
+def real_url(href: str) -> str:
+    """还原知乎外链跳转地址（link.zhihu.com/?target=...）。"""
+    parsed = urlparse(href)
+    if parsed.netloc == "link.zhihu.com":
+        target = parse_qs(parsed.query).get("target")
+        if target:
+            return unquote(target[0])
+    return href
+
+
+def link_style(url: str) -> Style:
+    return Style(underline=True, link=url, meta={"@click": f"app.open_url({url!r})"})
+
+
+class _Renderer(HTMLParser):
+    def __init__(self, *, show_images: bool = False) -> None:
+        super().__init__(convert_charrefs=True)
+        self.text = Text()
+        self.stack: list[tuple[str, Style]] = []
+        self.skip_depth = 0
+        self.quote_depth = 0
+        self.pre_depth = 0
+        self.math_stack: list[bool] = []
+        self.video_stack: list[bool] = []
+        self.show_images = show_images
+        self.image_index = 0
+
+    # ---- 基础操作 ----
+
+    def _style(self) -> Style | None:
+        return Style.combine([s for _, s in self.stack]) if self.stack else None
+
+    def _trailing_newlines(self) -> int:
+        plain = self.text.plain
+        return len(plain) - len(plain.rstrip("\n"))
+
+    def _newline(self, count: int) -> None:
+        if not self.text.plain:
+            return
+        missing = count - self._trailing_newlines()
+        if missing > 0:
+            self.text.append("\n" * missing)
+            if self.quote_depth:
+                self.text.append("▎ ", style="dim")
+
+    def _write(self, data: str, style: Style | None = None) -> None:
+        if not data:
+            return
+        self.text.append(data, style=style if style is not None else self._style())
+
+    def _push(self, tag: str, style: Style) -> None:
+        self.stack.append((tag, style))
+
+    def _pop(self, tag: str) -> None:
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag:
+                del self.stack[i]
+                return
+
+    # ---- 解析 ----
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = a.get("class") or ""
+
+        if tag in SKIP:
+            self.skip_depth += 1
+            return
+
+        if tag == "span":
+            is_math = bool(a.get("data-tex"))
+            self.math_stack.append(is_math)
+            if is_math and not self.skip_depth:
+                self._write(f"「{a['data-tex']}」", Style(italic=True))
+            if is_math:
+                self.skip_depth += 1
+            return
+
+        if tag == "a" and ("video-box" in cls or "data-video-id" in a):
+            if not self.skip_depth:
+                self._newline(2)
+                href = real_url(a.get("href") or "")
+                style = link_style(href) if href else Style(dim=True)
+                self._write("▶ [视频]", style + Style(dim=True) if href else style)
+                self._newline(2)
+            self.skip_depth += 1
+            self.video_stack.append(True)
+            return
+
+        if tag == "a":
+            self.video_stack.append(False)
+            if self.skip_depth:
+                return
+            if a.get("href"):
+                self._push(tag, link_style(real_url(a["href"])))
+            return
+
+        if self.skip_depth:
+            return
+
+        if tag in HEADING:
+            self._newline(2)
+            self._push(tag, Style(bold=True))
+        elif tag in BLOCK:
+            self._newline(2)
+        elif tag == "br":
+            self._write("\n")
+            if self.quote_depth:
+                self._write("▎ ", Style(dim=True))
+        elif tag == "li":
+            self._newline(1)
+            self._write("• ")
+        elif tag == "blockquote":
+            self._newline(2)
+            self.quote_depth += 1
+            self._write("▎ ", Style(dim=True))
+            self._push(tag, Style(dim=True))
+        elif tag == "hr":
+            self._newline(2)
+            self._write("─" * 24, Style(dim=True))
+            self._newline(2)
+        elif tag == "figcaption":
+            self._newline(1)
+            self._push(tag, Style(dim=True))
+        elif tag == "pre":
+            self._newline(2)
+            self.pre_depth += 1
+            self._push(tag, Style(dim=True))
+        elif tag == "tr":
+            self._newline(1)
+        elif tag in ("td", "th"):
+            if self.text.plain and not self.text.plain.endswith("\n"):
+                self._write(" │ ", Style(dim=True))
+        elif tag == "img":
+            self._image(a)
+        elif tag in INLINE:
+            self._push(tag, INLINE[tag])
+
+    def _image(self, attrs: dict) -> None:
+        tex = attrs.get("alt") if attrs.get("eeimg") else None
+        if tex:
+            self._write(f"「{tex}」", Style(italic=True))
+            return
+        src = attrs.get("data-original") or attrs.get("data-actualsrc") or attrs.get("src") or ""
+        self.image_index += 1
+        self._newline(1)
+        label = f"[图片 {self.image_index}]"
+        if self.show_images and src.startswith("http"):
+            self._write(label, link_style(src) + Style(dim=True))
+        else:
+            self._write(label, Style(dim=True))
+        if src.startswith("http"):
+            self._write(" 链接", link_style(src) + Style(dim=True))
+        self._newline(1)
+
+    def handle_endtag(self, tag):
+        if tag in SKIP:
+            self.skip_depth = max(0, self.skip_depth - 1)
+            return
+        if tag == "span":
+            if self.math_stack and self.math_stack.pop():
+                self.skip_depth = max(0, self.skip_depth - 1)
+            return
+        if tag == "a":
+            if self.video_stack and self.video_stack.pop():
+                self.skip_depth = max(0, self.skip_depth - 1)
+                return
+        if self.skip_depth:
+            return
+
+        if tag in HEADING:
+            self._pop(tag)
+            self._newline(2)
+        elif tag in BLOCK or tag == "li":
+            self._newline(2 if tag in BLOCK else 1)
+        elif tag == "blockquote":
+            self._pop(tag)
+            self.quote_depth = max(0, self.quote_depth - 1)
+            self._newline(2)
+        elif tag == "figcaption":
+            self._pop(tag)
+            self._newline(2)
+        elif tag == "pre":
+            self._pop(tag)
+            self.pre_depth = max(0, self.pre_depth - 1)
+            self._newline(2)
+        elif tag in INLINE:
+            self._pop(tag)
+
+    def handle_data(self, data):
+        if self.skip_depth:
+            return
+        if not self.pre_depth:
+            data = re.sub(r"\s+", " ", data)
+            if not self.text.plain or self.text.plain.endswith("\n"):
+                data = data.lstrip()
+        self._write(data)
+
+
+def render(html: str, *, show_images: bool = False) -> Text:
+    parser = _Renderer(show_images=show_images)
+    parser.feed(html or "")
+    parser.close()
+    text = parser.text
+    text.rstrip()
+    return text
+
+
+def plain(html: str) -> str:
+    return render(html).plain

@@ -20,6 +20,7 @@ from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_hot
 from ..api.models import HotItem, format_count
 from ..render import images, inline
+from .reader import ReaderScreen
 from .textfit import split_two_lines
 
 THUMB_WIDTH = 32      # 缩略图最大列数
@@ -33,6 +34,7 @@ class HomeScreen(Screen):
         ("1", "tab_hot", "热榜"),
         ("2", "tab_feed", "推荐"),
         ("r", "reload", "刷新"),
+        ("enter", "open", "打开"),
         ("s", "app.settings", "设置"),
         ("l", "app.login", "登录"),
         ("m", "app.boss", "老板键"),
@@ -341,7 +343,13 @@ class HomeScreen(Screen):
             self.update_preview(event.list_view.index)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
-        self.set_status("阅读页在 B5 接入")
+        self.action_open()
+
+    def action_open(self) -> None:
+        index = self.query_one("#list", ListView).index or 0
+        if 0 <= index < len(self.items):
+            item = self.items[index]
+            self.app.push_screen(ReaderScreen(item.qid, item.title))
 
     def action_reload(self) -> None:
         if self.mode == "hot":
