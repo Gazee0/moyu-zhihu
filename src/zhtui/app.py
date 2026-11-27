@@ -109,7 +109,9 @@ class ZhtuiApp(App):
     /* 两个标签各用一个 ListView：切换只切显示，不重建列表 */
     #list-feed, #list-hot {
         width: 45%;
-        background: $surface;
+        /* 列表区不要底色：ListView 默认是 $surface，聚焦时还会叠 5% 前景 tint，都去掉 */
+        background: transparent;
+        background-tint: $foreground 0%;
         border: none;
         padding: 0;
     }
@@ -171,7 +173,12 @@ class ZhtuiApp(App):
         border-bottom: solid $panel;
     }
     /* 列表背景跟页面一致，避免整块发亮像"全部选中" */
-    #answers { height: 1fr; padding: 0 0; background: transparent; }
+    #answers {
+        height: 1fr;
+        padding: 0 0;
+        background: transparent;
+        background-tint: $foreground 0%;
+    }
     #answers Label { width: 100%; }
     /* 选中项不再整行铺主色：只用左侧竖线提示 */
     #answers ListItem {
@@ -199,11 +206,19 @@ class ZhtuiApp(App):
         background: $surface;
         border-bottom: solid $panel;
     }
-    #comments { height: 1fr; background: transparent; }
+    #comments {
+        height: 1fr;
+        background: transparent;
+        background-tint: $foreground 0%;
+    }
 
     #settings-page { height: 1fr; }
     #settings-title { height: 1; padding: 0 1; }
-    #settings { height: 1fr; background: transparent; }
+    #settings {
+        height: 1fr;
+        background: transparent;
+        background-tint: $foreground 0%;
+    }
     #settings Label { width: 100%; }
     #settings ListItem {
         background: transparent;
