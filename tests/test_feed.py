@@ -691,61 +691,6 @@ def test_first_page_shows_before_second_arrives(monkeypatch: pytest.MonkeyPatch)
     finally:
         release.set()
 
-def test_refresh_keeps_selected_item(monkeypatch: pytest.MonkeyPatch) -> None:
-    """刷新后（两页重新拉）原选中那一条要重新选中，不能被夹到第一页。"""
-    from zhtui.app import ZhtuiApp
-
-    def make(start: int):
-        return [
-            FeedItem.from_raw(
-                {
-                    "target": {
-                        "type": "answer",
-                        "id": start + i,
-                        "excerpt": "摘要",
-                        "content": "<p>正文</p>",
-                        "author": {"name": f"作者{start + i}"},
-                        "question": {"id": start + i, "title": f"问题{start + i}"},
-                    }
-                }
-            )
-            for i in range(6)
-        ]
-
-    def fetch(client, next_url=None, limit=10):
-        if next_url is None:
-            return make(1), "https://x/page2"
-        return make(7), None
-
-    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
-    monkeypatch.setattr("zhtui.ui.home.fetch_recommend", fetch)
-
-    async def go():
-        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
-        async with app.run_test(size=(100, 40)) as pilot:
-            view = app.screen.query_one("#list-feed")
-            for _ in range(150):
-                await pilot.pause()
-                await asyncio.sleep(0.02)
-                if len(view.children) >= 12:
-                    break
-            view.index = 10
-            await pilot.pause()
-            key = app.screen.feed_rows[10].key
-
-            await pilot.press("r")
-            for _ in range(200):
-                await pilot.pause()
-                await asyncio.sleep(0.02)
-                if len(view.children) >= 12 and app.screen.selection["feed"] == 10:
-                    break
-            await pilot.pause()
-
-            assert view.index == 10
-            assert app.screen.feed_rows[10].key == key, "刷新后仍选中同一条"
-
-    asyncio.run(go())
-
 def _feed_page(start: int, n: int = 6) -> list[FeedItem]:
     return [
         FeedItem.from_raw(
@@ -764,21 +709,23 @@ def _feed_page(start: int, n: int = 6) -> list[FeedItem]:
     ]
 
 
-def test_refresh_keeps_index_when_content_changes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """推荐刷新后内容全换了（key 对不上），选中位置也要留在原处。"""
+def _mount_feed(monkeypatch: pytest.MonkeyPatch):
     from zhtui.app import ZhtuiApp
 
-    state = {"round": 0}
-
     def fetch(client, next_url=None, limit=10):
-        base = 1 if state["round"] == 0 else 100
-        return (_feed_page(base), "p2") if next_url is None else (_feed_page(base + 6), None)
+        return (_feed_page(1), "p2") if next_url is None else (_feed_page(7), None)
 
     monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
     monkeypatch.setattr("zhtui.ui.home.fetch_recommend", fetch)
 
+    return ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+
+
+def test_refresh_resets_selection_to_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """停在后面的条目上按 r 刷新，选中要回到第一条。"""
+
     async def go():
-        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        app = _mount_feed(monkeypatch)
         async with app.run_test(size=(100, 40)) as pilot:
             view = app.screen.query_one("#list-feed")
             for _ in range(150):
@@ -788,25 +735,23 @@ def test_refresh_keeps_index_when_content_changes(monkeypatch: pytest.MonkeyPatc
                     break
             view.index = 8
             await pilot.pause()
-            old_key = app.screen.feed_rows[8].key
+            assert view.index == 8
 
-            state["round"] = 1
             await pilot.press("r")
             for _ in range(200):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if len(view.children) >= 12 and app.screen.feed_rows[0].key.startswith("answer:1"):
+                if app.screen.selection["feed"] == 0 and len(view.children) >= 12:
                     break
             await pilot.pause()
 
-            assert view.index == 8, "内容变了也要停在原来的位置"
-            assert app.screen.feed_rows[8].key != old_key, "这一轮确实是新内容"
+            assert view.index == 0, "刷新后应选中第一条"
+            assert app.screen.selection["feed"] == 0
 
     asyncio.run(go())
 
 
-def test_hot_refresh_keeps_index(monkeypatch: pytest.MonkeyPatch) -> None:
-    """热榜刷新后选中位置保持不变。"""
+def test_hot_refresh_resets_selection_to_first(monkeypatch: pytest.MonkeyPatch) -> None:
     from zhtui.api.models import HotItem
     from zhtui.app import ZhtuiApp
 
@@ -833,9 +778,38 @@ def test_hot_refresh_keeps_index(monkeypatch: pytest.MonkeyPatch) -> None:
             for _ in range(150):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if app.screen.selection["hot"] == 12 and len(view.children) >= 20:
+                if app.screen.selection["hot"] == 0 and len(view.children) >= 20:
                     break
             await pilot.pause()
-            assert view.index == 12
+            assert view.index == 0, "刷新后应选中第一条"
+
+    asyncio.run(go())
+
+
+def test_refresh_scrolls_back_to_top(monkeypatch: pytest.MonkeyPatch) -> None:
+    """只滚轮往下翻、没动选中时，刷新也回到第一条（滚动位置归零）。"""
+
+    async def go():
+        app = _mount_feed(monkeypatch)
+        async with app.run_test(size=(100, 24)) as pilot:
+            view = app.screen.query_one("#list-feed")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 12:
+                    break
+            await pilot.pause()
+            view.scroll_to(y=30, animate=False)
+            await pilot.pause()
+            assert view.scroll_y > 0
+
+            await pilot.press("r")
+            for _ in range(200):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 12 and view.scroll_y == 0:
+                    break
+            await pilot.pause()
+            assert view.scroll_y == 0, "刷新后视图回到顶部"
 
     asyncio.run(go())
