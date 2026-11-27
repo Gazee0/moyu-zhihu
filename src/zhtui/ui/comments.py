@@ -251,7 +251,7 @@ class CommentsScreen(Screen):
         if not cursor:
             self.set_status("没有更多回复了")
             return
-        self.set_status("加载更多回复…")
+        self.set_status("加载中…")
         self.load_more_replies(comment.cid, index)
 
     @work(thread=True, group="replies")
@@ -288,7 +288,7 @@ class CommentsScreen(Screen):
                 self.expanded.add(comment.cid)
             self.update_comment_row(index)
         elif comment.child_count > 0:
-            self.set_status("加载回复…")
+            self.set_status("加载中…")
             self.load_replies(comment.cid, index)
         else:
             self.set_status("这条评论没有回复")
@@ -301,7 +301,7 @@ class CommentsScreen(Screen):
         index = event.list_view.index
         if index is not None and index >= len(self.comments) - 1 and self.cursor and not self.busy:
             self.busy = True
-            self.set_status("加载更多评论…")
+            self.set_status("加载中…")
             self.load_more()
 
     @work(thread=True, group="more")
