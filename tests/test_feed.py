@@ -396,3 +396,49 @@ def test_tabs_keep_independent_selection(monkeypatch: pytest.MonkeyPatch) -> Non
         return app
 
     asyncio.run(go())
+
+
+def test_restore_selection_keeps_user_move(monkeypatch: pytest.MonkeyPatch) -> None:
+    """回填回调是上一帧排的队，不能拿旧快照把用户刚移动的选中项弹回去。"""
+    from zhtui.app import ZhtuiApp
+
+    feed = [
+        FeedItem.from_raw(
+            {
+                "target": {
+                    "type": "answer",
+                    "id": i,
+                    "excerpt": "x",
+                    "content": "<p>c</p>",
+                    "author": {"name": f"作者{i}"},
+                    "question": {"id": i, "title": f"推荐{i}"},
+                }
+            }
+        )
+        for i in range(1, 4)
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: (feed, None)
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            screen = app.screen
+            view = screen.query_one("#list-feed")
+            for _ in range(100):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) == 3:
+                    break
+            view.index = 2
+            await pilot.pause()
+
+            # 模拟一次"过期的"恢复回调：它以为该停在第 1 条
+            screen._restore_selection("feed", 0)
+            await pilot.pause()
+
+            assert view.index == 2, "用户已经移到第 3 条，回填不该覆盖"
+            assert "-highlight" in view.children[2].classes, "高亮/竖线要跟着实际选中项"
+
+    asyncio.run(go())

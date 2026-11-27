@@ -309,6 +309,10 @@ class HomeScreen(Screen):
             if attempt < 5:
                 self.call_after_refresh(self._restore_selection, mode, index, attempt + 1)
             return
+        # 以列表"当前"选中为准：回调是上一帧排的队，期间用户可能已经移动过了，
+        # 拿旧快照去覆盖会把刚落下的选中项弹回去
+        if view.index is not None:
+            index = view.index
         index = min(max(0, index), len(view.children) - 1)
         if view.index != index:
             view.index = index
