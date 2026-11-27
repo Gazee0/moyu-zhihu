@@ -92,3 +92,18 @@ def test_clear_session_only_removes_own_file(tmp_path: Path, monkeypatch: pytest
 
 def test_session_cookie_string() -> None:
     assert Session(cookies={"a": "1", "b": "2"}).cookie_string == "a=1; b=2"
+
+
+def test_logout_blocks_cli_auto_import(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """登出后再启动，不能又被 pyzhihu-cli 的 cookie 自动登录。"""
+    cli = tmp_path / "cookies.json"
+    cli.write_text(json.dumps({"cookies": COOKIES}), encoding="utf-8")
+    monkeypatch.setattr(session_mod, "CLI_COOKIE_FILE", cli)
+
+    save_session(COOKIES, {})
+    clear_session()
+    assert load_session() is None, "登出后不应再导入"
+
+    # 重新登录后恢复正常
+    save_session(COOKIES, {})
+    assert load_session() is not None

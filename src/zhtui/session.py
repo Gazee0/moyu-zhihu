@@ -25,6 +25,11 @@ def session_file() -> Path:
     return config_dir() / "session.json"
 
 
+def logout_marker() -> Path:
+    """登出标记：存在时不自动导入 pyzhihu-cli 的登录态。"""
+    return config_dir() / "logged_out"
+
+
 def parse_cookie_string(raw: str) -> dict[str, str]:
     """解析 `a=1; b=2` 形式的 Cookie 头。"""
     out: dict[str, str] = {}
@@ -100,7 +105,7 @@ def load_session(*, import_cli: bool = True) -> Session | None:
                 source=str(data.get("source") or "own"),
             )
 
-    if import_cli:
+    if import_cli and not logout_marker().exists():
         cli = _load_json(CLI_COOKIE_FILE)
         if cli:
             cookies = cli.get("cookies")
@@ -118,12 +123,21 @@ def load_session(*, import_cli: bool = True) -> Session | None:
 def save_session(cookies: dict[str, str], user: dict[str, Any] | None = None) -> Session:
     session = Session(cookies=dict(cookies), user=dict(user or {}), source="own")
     session.save()
+    try:
+        logout_marker().unlink()
+    except OSError:
+        pass
     return session
 
 
 def clear_session() -> None:
-    """只删自己的会话文件，不动 pyzhihu-cli 的。"""
+    """删掉自己的会话文件，并记住"已登出"，不再自动导入 pyzhihu-cli 的。"""
     try:
         session_file().unlink()
+    except OSError:
+        pass
+    try:
+        logout_marker().parent.mkdir(parents=True, exist_ok=True)
+        logout_marker().write_text("1", encoding="utf-8")
     except OSError:
         pass
