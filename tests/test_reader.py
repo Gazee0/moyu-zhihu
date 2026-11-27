@@ -71,7 +71,8 @@ def test_reader_shows_question_and_answers(monkeypatch: pytest.MonkeyPatch) -> N
         assert len(items) == 2
         first = items[0].query_one("Label").content.plain
         assert "答主甲" in first
-        assert "空格展开" in first
+        assert first.startswith("▸ "), "收起状态用 ▸ 标记"
+        assert "空格展开" not in first
 
     run_reader(monkeypatch, check)
 
@@ -89,10 +90,10 @@ def test_space_expands_and_collapses(monkeypatch: pytest.MonkeyPatch) -> None:
         await pilot.pause()
         again = view.children[0].query_one("Label").content.plain
 
-        assert "空格展开" in collapsed
-        assert "空格收起" in expanded
+        assert collapsed.startswith("▸ ")
+        assert expanded.startswith("▾ "), "展开后标记变成 ▾"
         assert expanded.count("这是一段很长的回答正文") > collapsed.count("这是一段很长的回答正文")
-        assert "空格展开" in again
+        assert again.count("这是一段很长的回答正文") == collapsed.count("这是一段很长的回答正文")
 
     run_reader(monkeypatch, check)
 

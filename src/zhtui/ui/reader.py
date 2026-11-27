@@ -149,7 +149,10 @@ class ReaderScreen(Screen):
         self.update_status()
 
     def _answer_text(self, index: int, answer: Answer, width: int) -> Text:
+        expanded = answer.aid in self.expanded
         text = Text()
+        # ▸ 收起 / ▾ 展开，代替原来的「空格展开」提示
+        text.append("▾ " if expanded else "▸ ", style="dim")
         text.append(f"{index + 1}. ", style="dim")
         text.append_text(avatar(answer.author.name))
         text.append(answer.author.name, style="bold")
@@ -165,16 +168,13 @@ class ReaderScreen(Screen):
             text.append("  " + " · ".join(meta), style="dim")
         text.append("\n")
 
-        expanded = answer.aid in self.expanded
         if expanded:
             text.append_text(html_render.render(answer.content_html))
-            text.append("\n\n空格收起", style="dim")
         else:
             excerpt = _excerpt(answer.content_html)
             if len(excerpt) > EXCERPT_CHARS:
                 excerpt = excerpt[:EXCERPT_CHARS].rstrip() + "…"
             text.append(excerpt or "(空)", style="dim")
-            text.append("\n空格展开", style="dim")
         text.append("\n")  # 条目之间留空行，视觉上分得开
         return text
 
