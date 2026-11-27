@@ -51,6 +51,7 @@ def run_comments(
                         break
                 except Exception:
                     continue
+            await pilot.pause()
             if actions:
                 await actions(app, pilot)
         return app
@@ -108,7 +109,7 @@ def test_enter_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -
         text = view.children[0].query_one("Label").content.plain
         assert "回复内容" in text
         # 回复方向：作者 ▸ 雨桐
-        assert "↳ 作者 ▸ 雨桐" in text
+        assert "↳ ● 作者 ▸ 雨桐" in text
         assert "回车收起" in text
         assert "已展开 1 条" in app.screen.query_one("#comments-status").content.plain
 

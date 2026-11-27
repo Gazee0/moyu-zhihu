@@ -16,6 +16,7 @@ from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_answers
 from ..api.models import Answer, Question
 from ..render import html as html_render
+from .avatar import avatar
 from .comments import CommentsScreen
 from .textfit import clip_display_lines, split_two_lines
 
@@ -150,6 +151,7 @@ class ReaderScreen(Screen):
     def _answer_text(self, index: int, answer: Answer, width: int) -> Text:
         text = Text()
         text.append(f"{index + 1}. ", style="dim")
+        text.append_text(avatar(answer.author.name))
         text.append(answer.author.name, style="bold")
         meta = []
         if answer.votes:

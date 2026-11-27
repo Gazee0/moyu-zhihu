@@ -22,6 +22,7 @@ from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_child_comments, fetch_comments_bulk
 from ..api.models import Comment
 from ..render import html as html_render
+from .avatar import avatar
 from .textfit import clip_display_lines
 
 BULK_PAGES = 10        # 一次最多拉 10 页（每页 10 条）
@@ -66,7 +67,10 @@ class CommentsScreen(Screen):
     def render_header(self) -> None:
         width = max(20, self.size.width - 4)
         text = Text()
-        text.append(f"评论 · {self.author}" if self.author else "评论", style="bold")
+        text.append("评论 ", style="bold")
+        if self.author:
+            text.append_text(avatar(self.author))
+            text.append(self.author, style="bold")
         if self.title:
             text.append("  ")
             text.append_text(clip_display_lines(html_render.render(_escape(self.title)), 1, width))
@@ -119,6 +123,7 @@ class CommentsScreen(Screen):
 
     def _comment_text(self, comment: Comment, width: int) -> Text:
         text = Text()
+        text.append_text(avatar(comment.author))
         text.append(comment.author, style="bold")
         meta = []
         if comment.votes:
@@ -143,6 +148,7 @@ class CommentsScreen(Screen):
                 if position:
                     text.append("\n")
                 text.append("    ↳ ", style="dim")
+                text.append_text(avatar(reply.author))
                 text.append(reply.author, style="bold")
                 target = names.get(reply.reply_to_id, "") or reply.reply_to
                 if target and target != reply.author:
