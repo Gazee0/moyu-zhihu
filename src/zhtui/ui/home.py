@@ -9,7 +9,7 @@ from datetime import datetime
 
 from rich.cells import cell_len
 from rich.text import Text
-from textual import work
+from textual import events, work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -62,6 +62,7 @@ class HomeScreen(Screen):
                     yield Static(id="preview-body")
                 if self._image_cls is not None:
                     yield self._image_cls(id="preview-image")
+                    yield Static("▸ 点击查看原图", id="image-hint")
         yield Static(id="statusbar")
         yield Footer()
 
@@ -253,6 +254,10 @@ class HomeScreen(Screen):
             rows = round(width * ratio * (cell.width / cell.height))
             widget.styles.height = max(3, min(rows, 24))
             widget.styles.display = "block"
+            try:
+                self.query_one("#image-hint", Static).styles.display = "block"
+            except Exception:
+                pass
         except Exception:
             self.hide_image()
 
@@ -264,6 +269,10 @@ class HomeScreen(Screen):
         widget.styles.display = "none"
         widget.styles.height = 0
         widget.image = None
+        try:
+            self.query_one("#image-hint", Static).styles.display = "none"
+        except Exception:
+            pass
 
     def show_message(self, message: Text) -> None:
         self.query_one("#preview-body", Static).update(message)
@@ -272,6 +281,48 @@ class HomeScreen(Screen):
         self.busy = False
         self.set_status(message, error=True)
         self.show_message(Text(f"{message}\n\n{hint}", style="dim"))
+
+    # ---- 鼠标：悬浮预览 + 点击看图 ----
+
+    def on_mouse_move(self, event: events.MouseMove) -> None:
+        if self._over_image(event.widget):
+            self.set_status("点击图片可在浏览器打开原图")
+            return
+
+        index = self._list_item_index(event.widget)
+        if index is None:
+            return
+        # 悬停即选中：高亮和右侧预览始终一致，避免"预览是这条、高亮是那条"
+        view = self.query_one("#list", ListView)
+        if view.index != index:
+            view.index = index
+
+    def on_click(self, event: events.Click) -> None:
+        if self._over_image(event.widget):
+            self.action_open_image()
+
+    def _over_image(self, widget) -> bool:
+        try:
+            image = self.query_one("#preview-image")
+        except Exception:
+            return False
+        node = widget
+        while node is not None:
+            if node is image:
+                return True
+            node = node.parent
+        return False
+
+    def _list_item_index(self, widget) -> int | None:
+        node = widget
+        while node is not None and not isinstance(node, ListItem):
+            node = node.parent
+        if not isinstance(node, ListItem):
+            return None
+        try:
+            return list(self.query_one("#list", ListView).children).index(node)
+        except ValueError:
+            return None
 
     # ---- 交互 ----
 
@@ -300,12 +351,15 @@ class HomeScreen(Screen):
         self.set_status("推荐流在下一步接入")
 
     def action_open_image(self) -> None:
+        """打开原图：优先本地缓存（不重新下载，离线也能看）。"""
         lv = self.query_one("#list", ListView)
         index = lv.index or 0
-        if 0 <= index < len(self.items) and self.items[index].image_url:
-            self.app.open_url(self.items[index].image_url)
-        else:
+        if not (0 <= index < len(self.items)) or not self.items[index].image_url:
             self.set_status("这条没有配图")
+            return
+        url = self.items[index].image_url
+        cached = images.cache_path(url)
+        self.app.open_url(cached.as_uri() if cached.exists() else url)
 
     def action_down(self) -> None:
         self.query_one("#list", ListView).action_cursor_down()

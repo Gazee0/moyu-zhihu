@@ -69,3 +69,61 @@ def test_preview_without_image(monkeypatch: pytest.MonkeyPatch) -> None:
     text = run_preview(item, Config(), monkeypatch)
     assert "标题二" in text
     assert "不支持内联图片" not in text
+
+
+# ---- 鼠标：悬浮预览 / 点击看图 ----
+
+TWO_ITEMS = [
+    HotItem(qid="1", title="第一条标题", heat="1 万热度"),
+    HotItem(qid="2", title="第二条标题", heat="2 万热度"),
+]
+
+
+def test_hover_previews_hovered_item(monkeypatch: pytest.MonkeyPatch) -> None:
+    from textual.widgets import ListItem
+
+    from zhtui.app import ZhtuiApp
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: TWO_ITEMS)
+    monkeypatch.setattr("zhtui.ui.home.inline.detect", lambda: None)
+
+    async def go() -> tuple[str, str]:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(79, 50)) as pilot:
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list").children:
+                    break
+            items = list(app.screen.query("#list ListItem"))
+            await pilot.hover(items[1])
+            await pilot.pause()
+            hovered = app.screen.query_one("#preview-body").content.plain
+            selected = app.screen.query_one("#list").index
+        return hovered, selected
+
+    hovered, selected = asyncio.run(go())
+    assert "第二条标题" in hovered
+    assert selected == 1, "悬停应同步移动高亮，避免预览与选中不一致"
+
+
+def test_open_image_action(monkeypatch: pytest.MonkeyPatch) -> None:
+    from zhtui.app import ZhtuiApp
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [ITEM])
+    monkeypatch.setattr("zhtui.ui.home.inline.detect", lambda: None)
+
+    async def go() -> list[str]:
+        opened: list[str] = []
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(79, 50)) as pilot:
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list").children:
+                    break
+            app.open_url = lambda url: opened.append(url)  # type: ignore[method-assign]
+            app.screen.action_open_image()
+        return opened
+
+    assert asyncio.run(go()) == [ITEM.image_url]

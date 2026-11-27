@@ -52,6 +52,8 @@ class HelpScreen(ModalScreen):
             ("s", "设置"),
             ("m", "老板键"),
             ("r", "刷新"),
+            ("o", "打开配图"),
+            ("鼠标", "悬停列表即预览，点击图片看原图"),
             ("q", "退出"),
         ):
             body.append(f"  {keys:<10}", style="bold")
@@ -131,6 +133,12 @@ class ZhtuiApp(App):
         height: 0;
         display: none;
         padding: 0 1;
+    }
+    #image-hint {
+        height: 1;
+        display: none;
+        padding: 0 1;
+        color: $text-muted;
     }
     #statusbar {
         height: 1;
