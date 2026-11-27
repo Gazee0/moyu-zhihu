@@ -33,6 +33,7 @@ class ReaderScreen(Screen):
         ("enter", "open_browser", "浏览器"),
         ("o", "open_browser", "打开"),
         ("r", "reload", "刷新"),
+        Binding("R", "reload", show=False),
         ("c", "comments", "评论"),
         Binding("j", "down", "下移", show=False),
         Binding("k", "up", "上移", show=False),

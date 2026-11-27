@@ -37,6 +37,7 @@ class CommentsScreen(Screen):
         Binding("enter", "toggle", "展开/收起", priority=True),
         Binding("space", "toggle", "展开", priority=True, show=False),
         ("r", "reload", "刷新"),
+        Binding("R", "reload", show=False),
         ("m", "more", "更多回复"),
         Binding("j", "down", "下移", show=False),
         Binding("k", "up", "上移", show=False),

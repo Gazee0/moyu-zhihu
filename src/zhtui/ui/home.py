@@ -110,6 +110,7 @@ class HomeScreen(Screen):
         Binding("1", "tab_feed", "推荐", show=False),
         Binding("2", "tab_hot", "热榜", show=False),
         ("r", "reload", "刷新"),
+        Binding("R", "reload", show=False),   # 大写 R（开着大写锁/按住 Shift）也认
         ("space", "toggle", "展开/收起"),
         Binding("m", "open_image", "图片", show=False),
         ("enter", "open", "打开"),
@@ -212,7 +213,7 @@ class HomeScreen(Screen):
         self.query_one("#statusbar", Static).update(Text(message, style=style))
 
     def _stamp(self) -> str:
-        return datetime.now().strftime("%H:%M")
+        return datetime.now().strftime("%H:%M:%S")
 
     def refresh_status(self) -> None:
         """切标签/刷新后状态栏跟着当前数据源走。"""
