@@ -16,7 +16,7 @@ from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_hot, fetch_recommend
-from ..api.models import FeedItem, HotItem, format_count
+from ..api.models import Answer, Author, FeedItem, HotItem, format_count
 from ..render import html as html_render
 from ..render import images, inline
 from . import palette
@@ -44,6 +44,10 @@ class Row:
     url: str = ""
     hint: str = ""
     content_html: str = ""
+    aid: str = ""             # 推荐里的回答 id（进阅读页时用来置顶）
+    votes: int = 0
+    comments: int = 0
+    created: int = 0
 
 
 def row_from_hot(item: HotItem) -> Row:
@@ -90,6 +94,10 @@ def row_from_feed(item: FeedItem) -> Row:
         url=item.url,
         hint="Enter 阅读" if item.kind == "answer" else "Enter 浏览器打开",
         content_html=item.content_html,
+        aid=item.item_id if item.kind == "answer" else "",
+        votes=item.votes,
+        comments=item.comments,
+        created=item.created,
     )
 
 
@@ -670,7 +678,20 @@ class HomeScreen(Screen):
             return
         row = self.rows[index]
         if row.kind in ("hot", "answer") and row.qid:
-            self.app.push_screen(ReaderScreen(row.qid, row.title))
+            # 从推荐点进来的回答：置顶显示在阅读页第一条（和官网一致）
+            focus = None
+            if row.kind == "answer" and row.aid:
+                focus = Answer(
+                    aid=row.aid,
+                    qid=row.qid,
+                    question_title=row.title,
+                    author=Author(name=row.author or "匿名用户"),
+                    content_html=row.content_html,
+                    votes=row.votes,
+                    comments=row.comments,
+                    created=row.created,
+                )
+            self.app.push_screen(ReaderScreen(row.qid, row.title, focus=focus))
         else:
             self.app.open_url(row.url)
             self.set_status("文章阅读页后续接入，先在浏览器打开")

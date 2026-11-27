@@ -13,7 +13,7 @@ from textual.screen import Screen
 from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
-from ..api.endpoints import fetch_answers
+from ..api.endpoints import fetch_answer, fetch_answers
 from ..api.models import Answer, Question
 from ..render import html as html_render
 from . import palette
@@ -38,11 +38,12 @@ class ReaderScreen(Screen):
         Binding("k", "up", "上移", show=False),
     ]
 
-    def __init__(self, qid: str, title: str = "") -> None:
+    def __init__(self, qid: str, title: str = "", focus: Answer | None = None) -> None:
         super().__init__()
         self.qid = qid
         self.title_hint = title
         self.question = Question(qid=qid, title=title)
+        self.focus = focus  # 从推荐点进来的那条回答，会被置顶显示
         self.answers: list[Answer] = []
         self.expanded: set[str] = set()
         self.has_more = True
@@ -58,6 +59,13 @@ class ReaderScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
+        if self.focus:
+            # 先把你点的那条立刻放上去（不用等接口），其余回答后台加载
+            self.answers = [self.focus]
+            self.expanded.add(self.focus.aid)
+            self.render_question()
+            self.fill_answers(select=0)
+            self.set_status("正在加载其余回答…")
         self.load_answers(0)
 
     # ---- 数据 ----
@@ -67,6 +75,7 @@ class ReaderScreen(Screen):
         self.busy = True
         if offset == 0:
             self._post(self.set_status, "加载中…")
+            self._fill_focus_content()
         try:
             question, answers, has_more = fetch_answers(
                 self.app.api, self.qid, offset=offset, limit=PAGE_SIZE
@@ -81,6 +90,29 @@ class ReaderScreen(Screen):
             self._post(self.fail, f"加载失败：{exc}")
             return
         self._post(self.apply, question, answers, has_more, offset)
+
+    def _fill_focus_content(self) -> None:
+        """推荐流经常只给摘要，置顶那条的正文要单独补一次（worker 线程调用）。"""
+        focus = self.focus
+        if focus is None or focus.content_html:
+            return
+        try:
+            full = fetch_answer(self.app.api, focus.aid)
+        except (AuthError, RiskBlocked, ApiError):
+            return
+        if full and full.content_html:
+            self._post(self.replace_focus, full)
+
+    def replace_focus(self, full: Answer) -> None:
+        """补到正文后替换置顶那条（保持它仍是第一条）。"""
+        if self.focus is None or full.aid != self.focus.aid:
+            return
+        self.focus = full
+        if not self.answers or self.answers[0].aid != full.aid:
+            return
+        self.answers[0] = full
+        self.expanded.add(full.aid)
+        self.update_answer_row(0)
 
     def apply(
         self,
@@ -98,16 +130,20 @@ class ReaderScreen(Screen):
         self.has_more = has_more
 
         if offset == 0:
-            self.answers = list(answers)
+            # 置顶那条也在这份默认列表里，按 aid 去重（官网就是这么做的）
+            rest = [a for a in answers if not self.focus or a.aid != self.focus.aid]
+            self.answers = ([self.focus] if self.focus else []) + rest
             self.render_question()
             self.fill_answers(select=0)
         else:
             # 续页只往后追加，不重建列表：选中项和滚动位置都不会动
+            known = {a.aid for a in self.answers}
+            added = [a for a in answers if a.aid not in known]
             start = len(self.answers)
-            self.answers.extend(answers)
+            self.answers.extend(added)
             if self.question.answer_count and not had_total:
                 self.render_question()  # 总数这次才拿到，补一次问题区
-            self.append_answers(answers, start)
+            self.append_answers(added, start)
 
         if not self.answers:
             self.set_status("这个问题还没有回答")

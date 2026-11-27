@@ -502,3 +502,59 @@ def test_expanded_card_body_is_not_bold(monkeypatch: pytest.MonkeyPatch) -> None
         assert seen[-1].get("emphasize") is False
 
     asyncio.run(go())
+
+def test_enter_on_feed_card_pins_that_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """推荐里回车进阅读页时，要把这条回答一起带过去（用于置顶）。"""
+    from textual.screen import Screen
+
+    from zhtui.app import ZhtuiApp
+
+    captured: dict = {}
+
+    class FakeReader(Screen):
+        def __init__(self, qid, title="", focus=None):
+            super().__init__()
+            captured.update(qid=qid, title=title, focus=focus)
+
+    monkeypatch.setattr("zhtui.ui.home.ReaderScreen", FakeReader)
+
+    item = FeedItem.from_raw(
+        {
+            "target": {
+                "type": "answer",
+                "id": 4242,
+                "excerpt": "摘要",
+                "content": "<p>卡片里的正文</p>",
+                "voteup_count": 12,
+                "comment_count": 3,
+                "created_time": 1764172800,
+                "author": {"name": "卡片作者"},
+                "question": {"id": 555, "title": "卡片标题"},
+            }
+        }
+    )
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([item], None)
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list-feed").children:
+                    break
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+
+    asyncio.run(go())
+
+    assert captured["qid"] == "555"
+    focus = captured["focus"]
+    assert focus is not None, "阅读页应收到置顶的那条回答"
+    assert focus.aid == "4242"
+    assert focus.votes == 12 and focus.comments == 3
+    assert "卡片里的正文" in focus.content_html

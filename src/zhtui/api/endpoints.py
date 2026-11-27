@@ -105,24 +105,7 @@ def fetch_answers(
             question.detail_html = str(meta.get("detail") or "")
             question.answer_count = _as_int(meta.get("answer_count"))
             question.follower_count = _as_int(meta.get("follower_count"))
-        author = raw.get("author") if isinstance(raw.get("author"), dict) else {}
-        answers.append(
-            Answer(
-                aid=str(raw.get("id") or ""),
-                qid=str(qid),
-                question_title=question.title,
-                author=Author(
-                    name=str(author.get("name") or "匿名用户"),
-                    url_token=str(author.get("url_token") or ""),
-                    headline=str(author.get("headline") or ""),
-                ),
-                content_html=str(raw.get("content") or ""),
-                votes=_as_int(raw.get("voteup_count")),
-                comments=_as_int(raw.get("comment_count")),
-                created=_as_int(raw.get("created_time")),
-                updated=_as_int(raw.get("updated_time")),
-            )
-        )
+        answers.append(_answer_of(raw, qid=str(qid), question_title=question.title))
 
     paging = data.get("paging") if isinstance(data, dict) else None
     has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
@@ -131,6 +114,36 @@ def fetch_answers(
     if isinstance(paging, dict):
         question.answer_count = question.answer_count or _as_int(paging.get("totals"))
     return question, answers, has_more
+
+
+def _answer_of(raw: dict, *, qid: str = "", question_title: str = "") -> Answer:
+    """把接口里的单条回答 JSON 转成 Answer。"""
+    author = raw.get("author") if isinstance(raw.get("author"), dict) else {}
+    question = raw.get("question") if isinstance(raw.get("question"), dict) else {}
+    return Answer(
+        aid=str(raw.get("id") or ""),
+        qid=str(question.get("id") or qid),
+        question_title=str(question.get("title") or question_title),
+        author=Author(
+            name=str(author.get("name") or "匿名用户"),
+            url_token=str(author.get("url_token") or ""),
+            headline=str(author.get("headline") or ""),
+        ),
+        content_html=str(raw.get("content") or ""),
+        votes=_as_int(raw.get("voteup_count")),
+        comments=_as_int(raw.get("comment_count")),
+        created=_as_int(raw.get("created_time")),
+        updated=_as_int(raw.get("updated_time")),
+    )
+
+
+ANSWER_DETAIL_INCLUDE = "content,voteup_count,comment_count,created_time,updated_time,author,question"
+
+
+def fetch_answer(client: Client, aid: str) -> Answer | None:
+    """单条回答（推荐流经常不带正文，进阅读页时用它补齐）。"""
+    data = client.get(f"{API_V4}/answers/{aid}", params={"include": ANSWER_DETAIL_INCLUDE})
+    return _answer_of(data, qid="") if isinstance(data, dict) else None
 
 
 def _as_int(value: Any) -> int:

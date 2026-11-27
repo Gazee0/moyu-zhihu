@@ -300,3 +300,105 @@ def test_load_more_keeps_selection(monkeypatch: pytest.MonkeyPatch) -> None:
         assert top <= item.region.y < top + view.region.height, "选中项要留在可视区内"
 
     run_paged_reader(monkeypatch, body)
+
+# ---- 从推荐点进来：置顶那条回答 ----
+
+
+def run_focus_reader(monkeypatch: pytest.MonkeyPatch, focus, body, page=None, full=None):
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.reader import ReaderScreen
+
+    page = page if page is not None else [focus, *_answers(3)]
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([], None)
+    )
+    monkeypatch.setattr(
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, offset=0, limit=10: (
+            Question(qid="123", title="问题", answer_count=30),
+            page if offset == 0 else [],
+            False,
+        ),
+    )
+    if full is not None:
+        monkeypatch.setattr("zhtui.ui.reader.fetch_answer", lambda client, aid: full)
+
+    class FakeClient:
+        cookies = {"z_c0": "1"}
+
+        def __init__(self, cookies=None, **_kwargs) -> None:
+            self.cookies = dict(cookies or {})
+
+        def fill_missing_cookies(self) -> None:
+            pass
+
+        def get(self, *_args, **_kwargs):
+            return {}
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("zhtui.app.Client", FakeClient)
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            app.push_screen(ReaderScreen("123", "问题", focus=focus))
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    view = app.screen.query_one("#answers")
+                    if view.children and view.children[0].query("Label"):
+                        break
+                except Exception:
+                    continue
+            await asyncio.sleep(0.2)
+            await pilot.pause()
+            await body(app, pilot)
+
+    asyncio.run(go())
+
+
+def test_pins_feed_answer_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """从推荐点进来的回答排第一，默认排序里重复的那条要去掉。"""
+    focus = Answer(
+        aid="focus1",
+        qid="123",
+        author=Author(name="我点的那位"),
+        content_html="<p>点进来的正文内容</p>",
+        votes=7,
+    )
+    others = _answers(3)
+
+    async def body(app, pilot) -> None:
+        screen = app.screen
+        view = screen.query_one("#answers")
+        assert [a.aid for a in screen.answers] == ["focus1", "a1", "a2", "a3"]
+        first = view.children[0].query_one("Label").content.plain
+        assert "点进来的正文内容" in first, "置顶那条默认展开，直接看全文"
+        assert first.startswith("▾ "), "置顶那条默认是展开状态"
+        assert "4 / 30 个回答" in screen.query_one("#reader-status").content.plain
+
+    run_focus_reader(monkeypatch, focus, body, page=[others[0], focus, others[1], others[2]])
+
+
+def test_fetches_focus_content_when_feed_has_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """推荐流没带正文时，进阅读页补一次 /answers/{aid}。"""
+    focus = Answer(aid="focus2", qid="123", author=Author(name="某人"), content_html="")
+    full = Answer(
+        aid="focus2",
+        qid="123",
+        author=Author(name="某人"),
+        content_html="<p>补回来的完整正文</p>",
+        votes=99,
+    )
+
+    async def body(app, pilot) -> None:
+        view = app.screen.query_one("#answers")
+        text = view.children[0].query_one("Label").content.plain
+        assert "补回来的完整正文" in text
+        assert view.children[0].query_one("Label")
+
+    run_focus_reader(monkeypatch, focus, body, page=[focus, *_answers(2)], full=full)
