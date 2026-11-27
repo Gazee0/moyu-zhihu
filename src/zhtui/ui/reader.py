@@ -225,7 +225,7 @@ class ReaderScreen(Screen):
         text = Text()
         # ▸ 收起 / ▾ 展开，代替原来的「空格展开」提示
         text.append("▾ " if expanded else "▸ ", style=muted)
-        text.append(f"{index + 1}. ", style=muted)
+        text.append(f"{index + 1} ", style=muted)
         text.append_text(avatar(answer.author.name))
         text.append(answer.author.name, style=f"bold {name}")
         meta = []
