@@ -36,6 +36,7 @@ class CommentsScreen(Screen):
         Binding("enter", "toggle", "展开回复", priority=True),
         Binding("space", "toggle", "展开", priority=True, show=False),
         ("r", "reload", "刷新"),
+        ("m", "more", "更多回复"),
         Binding("j", "down", "下移", show=False),
         Binding("k", "up", "上移", show=False),
     ]
@@ -47,6 +48,7 @@ class CommentsScreen(Screen):
         self.author = author
         self.comments: list[Comment] = []
         self.replies: dict[str, list[Comment]] = {}
+        self.reply_cursor: dict[str, str | None] = {}
         self.expanded: set[str] = set()
         self.cursor: str | None = None
         self.busy = False
@@ -139,27 +141,30 @@ class CommentsScreen(Screen):
         text.append_text(clip_display_lines(body, CONTENT_MAX_LINES, width))
 
         if comment.cid in self.expanded:
-            text.append("\n")
-            names = {comment.cid: comment.author}
             replies = self.replies.get(comment.cid, [])
+            names = {comment.cid: comment.author}
             for reply in replies:
                 names.setdefault(reply.cid, reply.author)
-            for position, reply in enumerate(replies):
-                if position:
-                    text.append("\n")
+            for reply in replies:
+                text.append("\n\n")           # 回复之间留白，别糊成一团
                 text.append("    ↳ ", style="dim")
                 text.append_text(avatar(reply.author))
                 text.append(reply.author, style="bold")
+                # 直接回楼主是默认行为，不重复写「▸ 楼主」；回复其他人时才标出
                 target = names.get(reply.reply_to_id, "") or reply.reply_to
-                if target and target != reply.author:
+                if target and target != reply.author and reply.reply_to_id != comment.cid:
                     text.append(f" ▸ {target}", style="dim")
                 if reply.votes:
                     text.append(f"  ▲{reply.votes}", style="dim")
-                text.append("\n    ")
+                text.append("\n      ", style="")
                 reply_body = html_render.render(reply.content_html)
                 text.append_text(
-                    clip_display_lines(reply_body, REPLY_MAX_LINES, max(10, width - 4))
+                    clip_display_lines(reply_body, REPLY_MAX_LINES, max(10, width - 8))
                 )
+            remaining = comment.child_count - len(replies)
+            if remaining > 0:
+                more = " · m 加载" if self.reply_cursor.get(comment.cid) else ""
+                text.append(f"\n\n    还有 {remaining} 条回复{more}", style="dim")
             text.append("\n回车收起", style="dim")
         elif comment.child_count > 0:
             text.append(f"\n{comment.child_count} 条回复 · 回车展开", style="dim")
@@ -190,15 +195,54 @@ class CommentsScreen(Screen):
         except (RiskBlocked, ApiError) as exc:
             self._post(self.fail, f"回复加载失败：{exc}")
             return
-        self._post(self.apply_replies, cid, replies, index)
+        self._post(self.apply_replies, cid, replies, _cursor, index)
 
-    def apply_replies(self, cid: str, replies: list[Comment], index: int) -> None:
+    def apply_replies(
+        self, cid: str, replies: list[Comment], cursor: str | None, index: int
+    ) -> None:
         self.replies[cid] = replies
+        self.reply_cursor[cid] = cursor
         if replies:
             self.expanded.add(cid)
             self.fill(select=index)
         else:
             self.set_status("这条评论没有回复")
+
+    def action_more(self) -> None:
+        """加载当前展开评论的更多回复。"""
+        view = self.query_one("#comments", ListView)
+        index = view.index
+        if index is None or not (0 <= index < len(self.comments)):
+            return
+        comment = self.comments[index]
+        if comment.cid not in self.expanded:
+            self.set_status("先回车展开这条评论的回复")
+            return
+        cursor = self.reply_cursor.get(comment.cid)
+        if not cursor:
+            self.set_status("没有更多回复了")
+            return
+        self.set_status("加载更多回复…")
+        self.load_more_replies(comment.cid, index)
+
+    @work(thread=True, group="replies")
+    def load_more_replies(self, cid: str, index: int) -> None:
+        cursor = self.reply_cursor.get(cid)
+        try:
+            replies, next_cursor, _ = fetch_child_comments(
+                self.app.api, cid, limit=20, cursor=cursor
+            )
+        except (AuthError, RiskBlocked, ApiError) as exc:
+            self._post(self.fail, f"回复加载失败：{exc}")
+            return
+        self._post(self.apply_more_replies, cid, replies, next_cursor, index)
+
+    def apply_more_replies(
+        self, cid: str, replies: list[Comment], cursor: str | None, index: int
+    ) -> None:
+        self.replies.setdefault(cid, []).extend(replies)
+        self.reply_cursor[cid] = cursor
+        self.fill(select=index)
 
     # ---- 交互 ----
 
