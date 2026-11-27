@@ -130,6 +130,8 @@ class HomeScreen(Screen):
         self.feed_keys: set[str] = set()
         # 两个标签各自记住自己的选中位置，互不影响
         self.selection: dict[str, int] = {"feed": 0, "hot": 0}
+        # 每个列表是按多宽排的版；宽度没变就不用重建（切标签不该闪）
+        self._built_width: dict[str, int] = {"feed": -1, "hot": -1}
         self.feed_expanded: set[str] = set()
         self.busy = False
         self._preview_seq = 0
@@ -395,6 +397,7 @@ class HomeScreen(Screen):
         rows = self.hot_rows if mode == "hot" else self.feed_rows
         keep = select if select is not None else (lv.index or 0)
         width = self.list_width(mode)
+        self._built_width[mode] = width
         lv.clear()
         for index, row in enumerate(rows, 1):
             lv.append(ListItem(Label(self._row_text(mode, index, row, width))))
@@ -781,7 +784,17 @@ class HomeScreen(Screen):
             self.load_feed(pages=FEED_INITIAL_PAGES)
 
     def _show_mode(self, mode: str) -> None:
-        self.fill_rows(mode, select=self.selection[mode])
+        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        if self._built_width.get(mode) != self.list_width(mode):
+            # 宽度变了（刚切显示、列数不同）才重排
+            self.fill_rows(mode, select=self.selection[mode])
+        elif rows:
+            # 宽度没变：直接复用已有列表，切标签不该再刷一遍
+            index = min(max(0, self.selection[mode]), len(rows) - 1)
+            self._apply_highlight(mode, index)
+            self.selection[mode] = index
+            if mode == self.mode:
+                self.update_preview(index)
         self.refresh_status()
         self.view(mode).focus()
 

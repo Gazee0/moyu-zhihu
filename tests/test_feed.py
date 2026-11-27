@@ -813,3 +813,60 @@ def test_refresh_scrolls_back_to_top(monkeypatch: pytest.MonkeyPatch) -> None:
             assert view.scroll_y == 0, "刷新后视图回到顶部"
 
     asyncio.run(go())
+
+
+def test_switching_tabs_does_not_rebuild(monkeypatch: pytest.MonkeyPatch) -> None:
+    """两个列表都已有数据时，来回切标签不该再重排（会闪一下）。"""
+    from zhtui.api.models import HotItem
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.home import HomeScreen
+
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_hot",
+        lambda client, limit=50: [HotItem(qid=str(i), title=f"热榜{i}", heat="1 万热度") for i in range(1, 11)],
+    )
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: (_feed_page(1), None)
+    )
+
+    calls: list[str] = []
+    original = HomeScreen.fill_rows
+
+    def spy(self, mode, select=None):
+        calls.append(mode)
+        return original(self, mode, select)
+
+    monkeypatch.setattr(HomeScreen, "fill_rows", spy)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            screen = app.screen
+            feed = screen.query_one("#list-feed")
+            for _ in range(120):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(feed.children) >= 6:
+                    break
+            feed.index = 3
+            await pilot.pause()
+
+            # 第一次进热榜会把数据拉下来，这次允许重排
+            await pilot.press("2")
+            for _ in range(120):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(screen.query_one("#list-hot").children) >= 6:
+                    break
+            await pilot.pause()
+            before = len(calls)
+
+            for key in ("1", "2", "1", "2"):
+                await pilot.press(key)
+                await pilot.pause()
+
+            assert calls[before:] == [], f"切换标签不该重排，实际 {calls[before:]}"
+            assert feed.index == 3, "推荐应记得自己的选中位置"
+            assert screen.query_one("#list-hot").index == 0
+
+    asyncio.run(go())
