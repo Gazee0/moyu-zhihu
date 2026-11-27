@@ -317,7 +317,8 @@ class HomeScreen(Screen):
             text.append_text(clip_display_lines(body, 200, inner))
         elif row.excerpt:
             body = html_render.render(_escape_text(row.excerpt))
-            text.append_text(clip_display_lines(body, 4, inner))
+            # 卡片里摘要最多两行，太长就靠空格展开
+            text.append_text(clip_display_lines(body, 2, inner))
         else:
             text.append("(无摘要)", style="dim")
         text.append("\n")
