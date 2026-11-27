@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .client import API_V4, BASE, ApiError, AuthError, Client, RiskBlocked
-from .models import Answer, Author, Comment, FeedItem, HotItem, Question
+from .models import Answer, Article, Author, Comment, FeedItem, HotItem, Question
 
 HOT_RANK = f"{API_V4}/creators/rank/hot"
 HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
@@ -144,6 +144,17 @@ def fetch_answer(client: Client, aid: str) -> Answer | None:
     """单条回答（推荐流经常不带正文，进阅读页时用它补齐）。"""
     data = client.get(f"{API_V4}/answers/{aid}", params={"include": ANSWER_DETAIL_INCLUDE})
     return _answer_of(data, qid="") if isinstance(data, dict) else None
+
+
+ARTICLE_INCLUDE = "content,voteup_count,comment_count,created_time,updated_time,author"
+
+
+def fetch_article(client: Client, article_id: str) -> Article | None:
+    """单篇专栏文章（推荐流里的 article 条目，正文要单独拉）。"""
+    data = client.get(
+        f"{API_V4}/articles/{article_id}", params={"include": ARTICLE_INCLUDE}
+    )
+    return Article.from_raw(data, article_id) if isinstance(data, dict) else None
 
 
 def _as_int(value: Any) -> int:

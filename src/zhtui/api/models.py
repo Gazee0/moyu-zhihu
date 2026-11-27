@@ -232,3 +232,40 @@ class Comment:
     reply_to: str = ""          # 回复给谁（知乎"回复 @某某"）
     reply_to_id: str = ""       # 被回复评论的 id（用来查对方昵称）
     children: list["Comment"] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class Article:
+    """知乎专栏文章（zhuanlan.zhihu.com/p/<id>）。"""
+
+    article_id: str
+    title: str = ""
+    author: Author = field(default_factory=Author)
+    content_html: str = ""
+    votes: int = 0
+    comments: int = 0
+    created: int = 0
+    url: str = ""
+
+    @classmethod
+    def from_raw(cls, raw: dict[str, Any], article_id: str = "") -> "Article | None":
+        if not isinstance(raw, dict):
+            return None
+        ident = str(raw.get("id") or article_id or "")
+        if not ident:
+            return None
+        author = raw.get("author") if isinstance(raw.get("author"), dict) else {}
+        return cls(
+            article_id=ident,
+            title=_text(raw.get("title")),
+            author=Author(
+                name=_text(author.get("name")) or "匿名用户",
+                url_token=_text(author.get("url_token")),
+                headline=_text(author.get("headline")),
+            ),
+            content_html=_text(raw.get("content")),
+            votes=_int(raw.get("voteup_count")),
+            comments=_int(raw.get("comment_count")),
+            created=_int(raw.get("created_time")),
+            url=f"https://zhuanlan.zhihu.com/p/{ident}",
+        )

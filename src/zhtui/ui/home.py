@@ -20,6 +20,7 @@ from ..api.models import Answer, Author, FeedItem, HotItem, format_count
 from ..render import html as html_render
 from ..render import images, inline
 from . import palette
+from .article import ArticleScreen
 from .avatar import avatar
 from .reader import ReaderScreen
 from .textfit import clip_display_lines, split_two_lines
@@ -47,6 +48,7 @@ class Row:
     hint: str = ""
     content_html: str = ""
     aid: str = ""             # 推荐里的回答 id（进阅读页时用来置顶）
+    item_id: str = ""         # 推荐条目的 id（回答或文章）
     votes: int = 0
     comments: int = 0
     created: int = 0
@@ -94,9 +96,10 @@ def row_from_feed(item: FeedItem) -> Row:
         author=item.author,
         kind=item.kind,
         url=item.url,
-        hint="Enter 阅读" if item.kind == "answer" else "Enter 浏览器打开",
+        hint="Enter 阅读",
         content_html=item.content_html,
         aid=item.item_id if item.kind == "answer" else "",
+        item_id=item.item_id,
         votes=item.votes,
         comments=item.comments,
         created=item.created,
@@ -701,6 +704,9 @@ class HomeScreen(Screen):
         if not (0 <= index < len(self.rows)):
             return
         row = self.rows[index]
+        if row.kind == "article" and row.item_id:
+            self.app.push_screen(ArticleScreen(row.item_id, row.title))
+            return
         if row.kind in ("hot", "answer") and row.qid:
             # 从推荐点进来的回答：置顶显示在阅读页第一条（和官网一致）
             focus = None
@@ -716,9 +722,9 @@ class HomeScreen(Screen):
                     created=row.created,
                 )
             self.app.push_screen(ReaderScreen(row.qid, row.title, focus=focus))
-        else:
-            self.app.open_url(row.url)
-            self.set_status("文章阅读页后续接入，先在浏览器打开")
+            return
+        self.app.open_url(row.url)
+        self.set_status("已用浏览器打开")
 
     def action_toggle(self) -> None:
         """推荐卡片展开/收起全文（正文已经在接口里，不用再请求）。"""
