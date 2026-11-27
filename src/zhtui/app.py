@@ -117,7 +117,8 @@ class ZhtuiApp(App):
         border: none;
         padding: 0;
     }
-    #list Label { text-wrap: nowrap; }
+    /* Label 默认按内容撑宽，必须钉成 100% 才会按列表宽度换行 */
+    #list Label { width: 100%; text-wrap: nowrap; }
     #preview {
         width: 1fr;
         border-left: solid $panel;
