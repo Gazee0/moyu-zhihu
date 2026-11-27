@@ -283,11 +283,27 @@ class HomeScreen(Screen):
             self.show_message(Text("推荐是空的，按 r 重试", style="dim"))
             self.set_status("推荐为空")
             return
-        self.fill_rows(select=0 if not append else self.query_one("#list", ListView).index)
-        more = " · 还有更多" if self.feed_next else ""
-        self.set_status(f"推荐 {len(self.feed_rows)} 条 · 更新于 {self._stamp()}{more}")
+        view = self.query_one("#list", ListView)
+        if append and view.children:
+            # 续页只追加，不重建列表，选中态/竖线不会丢
+            self.append_rows(added)
+        else:
+            self.fill_rows(select=0)
+        self.refresh_status_after_feed()
 
     # ---- 列表 ----
+
+    def append_rows(self, added: list[Row]) -> None:
+        """把新一页追加到列表末尾，保持当前选中项与滚动位置。"""
+        view = self.query_one("#list", ListView)
+        width = max(16, view.size.width - 4)
+        start = len(view.children)
+        for offset, row in enumerate(added, 1):
+            view.append(ListItem(Label(self._row_text(start + offset, row, width))))
+
+    def refresh_status_after_feed(self) -> None:
+        more = " · 还有更多" if self.feed_next else ""
+        self.set_status(f"推荐 {len(self.feed_rows)} 条 · 更新于 {self._stamp()}{more}")
 
     def fill_rows(self, select: int | None = None) -> None:
         """按当前列表宽度重排每一行（窗口变窄/变宽时会重排）。"""

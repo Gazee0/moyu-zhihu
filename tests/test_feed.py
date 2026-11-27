@@ -293,3 +293,43 @@ def test_status_follows_tab(monkeypatch: pytest.MonkeyPatch) -> None:
             assert app.screen.query_one("#preview").styles.display != "none"
 
     asyncio.run(go())
+
+
+def test_append_keeps_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """续页追加后，原来选中的条目仍保持高亮（左侧竖线不丢）。"""
+    first = FeedItem.from_raw(ANSWER_RAW)
+    second = FeedItem.from_raw(ARTICLE_RAW)
+    pages = {None: ([first], "next-url"), "next-url": ([second], None)}
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend",
+        lambda client, next_url=None, limit=10: pages.get(next_url, ([], None)),
+    )
+
+    from zhtui.app import ZhtuiApp
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            await pilot.pause()
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list").children:
+                    break
+            view = app.screen.query_one("#list")
+            assert view.index == 0
+            assert "-highlight" in view.children[0].classes
+
+            app.screen.load_feed("next-url")
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) == 2:
+                    break
+            assert len(view.children) == 2
+            assert view.index == 0, "追加后选中项不应跳走"
+            assert "-highlight" in view.children[0].classes, "选中竖线不应消失"
+
+    asyncio.run(go())
