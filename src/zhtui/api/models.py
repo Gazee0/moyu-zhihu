@@ -266,6 +266,6 @@ class Article:
             content_html=_text(raw.get("content")),
             votes=_int(raw.get("voteup_count")),
             comments=_int(raw.get("comment_count")),
-            created=_int(raw.get("created_time")),
+            created=_int(raw.get("created_time") or raw.get("created")),
             url=f"https://zhuanlan.zhihu.com/p/{ident}",
         )

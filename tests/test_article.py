@@ -43,8 +43,8 @@ def test_fetch_article_parses_payload(monkeypatch: pytest.MonkeyPatch) -> None:
 
     class Client:
         def get(self, url, params=None, headers=None):
-            assert url.endswith("/articles/p1")
-            assert params and "content" in params["include"]
+            # 专栏自己的接口（/api/v4/articles 对网页 cookie 是 403）
+            assert url.endswith("/api/articles/p1"), url
             return RAW
 
     article = endpoints.fetch_article(Client(), "p1")
@@ -148,3 +148,11 @@ def test_home_enter_opens_article_screen(monkeypatch: pytest.MonkeyPatch) -> Non
     asyncio.run(go())
     assert captured["article_id"] == "987"
     assert captured["title"] == "一篇专栏文章"
+
+
+def test_article_accepts_created_field() -> None:
+    """专栏接口给的时间字段是 created，不是 created_time。"""
+    from zhtui.api.models import Article
+
+    article = Article.from_raw({"id": 5, "title": "t", "created": 1764172800})
+    assert article is not None and article.created == 1764172800

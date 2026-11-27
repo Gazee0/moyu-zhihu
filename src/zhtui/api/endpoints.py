@@ -146,14 +146,16 @@ def fetch_answer(client: Client, aid: str) -> Answer | None:
     return _answer_of(data, qid="") if isinstance(data, dict) else None
 
 
-ARTICLE_INCLUDE = "content,voteup_count,comment_count,created_time,updated_time,author"
+ARTICLE_API = "https://zhuanlan.zhihu.com/api/articles"
 
 
 def fetch_article(client: Client, article_id: str) -> Article | None:
-    """单篇专栏文章（推荐流里的 article 条目，正文要单独拉）。"""
-    data = client.get(
-        f"{API_V4}/articles/{article_id}", params={"include": ARTICLE_INCLUDE}
-    )
+    """单篇专栏文章。
+
+    注意：`/api/v4/articles/{id}` 对网页 cookie 是 403（和 `/questions/{id}` 一样），
+    专栏自己的接口是能用的，返回 title/content/author/voteup_count/created。
+    """
+    data = client.get(f"{ARTICLE_API}/{article_id}")
     return Article.from_raw(data, article_id) if isinstance(data, dict) else None
 
 
