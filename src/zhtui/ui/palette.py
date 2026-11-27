@@ -1,7 +1,7 @@
 """按主题算文字层级颜色。
 
 三级层次，平滑过渡：
-- title 标题     最亮（前景色全亮度）
+- title 标题     亮（约 90%）
 - name  用户名   浅亮（约 78%）
 - body  正文     不亮（约 55%，保证长时间阅读不刺眼也不费劲）
 
@@ -30,8 +30,8 @@ def _mix(app, ratio: float) -> str:
 
 
 def title(app) -> str:
-    """标题：最亮。"""
-    return _mix(app, 1.0)
+    """标题：亮，但不至于刺眼。"""
+    return _mix(app, 0.9)
 
 
 def name(app) -> str:
