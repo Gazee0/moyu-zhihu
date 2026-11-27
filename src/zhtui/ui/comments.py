@@ -42,11 +42,14 @@ class CommentsScreen(Screen):
         Binding("k", "up", "上移", show=False),
     ]
 
-    def __init__(self, aid: str, title: str = "", author: str = "") -> None:
+    def __init__(
+        self, aid: str, title: str = "", author: str = "", excerpt: str = ""
+    ) -> None:
         super().__init__()
         self.aid = aid
         self.title = title
         self.author = author
+        self.excerpt = excerpt
         self.comments: list[Comment] = []
         self.replies: dict[str, list[Comment]] = {}
         self.reply_cursor: dict[str, str | None] = {}
@@ -69,15 +72,25 @@ class CommentsScreen(Screen):
         self.load()
 
     def render_header(self) -> None:
+        """第一行问题标题，第二行「答主 + 原回答摘要」，下面才是评论列表。"""
         width = max(20, self.size.width - 4)
         text = Text()
-        text.append("评论 ", style=f"bold {palette.body(self.app)}")
+
+        title = clip_display_lines(html_render.render(_escape(self.title or "(无标题)")), 1, width)
+        text.append_text(title)
+        text.stylize(f"bold {palette.title(self.app)}", 0, len(text))
+
+        second = Text()
         if self.author:
-            text.append_text(avatar(self.author))
-            text.append(self.author, style=f"bold {palette.name(self.app)}")
-        if self.title:
-            text.append("  ")
-            text.append_text(clip_display_lines(html_render.render(_escape(self.title)), 1, width))
+            second.append_text(avatar(self.author))
+            second.append(self.author, style=f"bold {palette.name(self.app)}")
+        if self.excerpt:
+            second.append("  ")
+            second.append(self.excerpt, style=palette.body(self.app))
+        if second.plain.strip():
+            text.append("\n")
+            text.append_text(clip_display_lines(second, 1, width))
+
         self.query_one("#comments-header", Static).update(text)
 
     # ---- 数据 ----

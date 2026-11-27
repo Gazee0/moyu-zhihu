@@ -338,7 +338,12 @@ class ReaderScreen(Screen):
             return
         answer = self.answers[index]
         self.app.push_screen(
-            CommentsScreen(answer.aid, self.question.title, answer.author.name)
+            CommentsScreen(
+                answer.aid,
+                self.question.title,
+                answer.author.name,
+                _excerpt(answer.content_html),
+            )
         )
 
     def action_down(self) -> None:

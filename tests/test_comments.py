@@ -73,7 +73,9 @@ def test_comments_list(monkeypatch: pytest.MonkeyPatch) -> None:
         assert not second.startswith("▸"), "没有回复的评论也没有三角"
         assert "回复" not in second
         header = app.screen.query_one("#comments-header").content.plain
-        assert "评论" in header and "答主甲" in header
+        lines = header.split("\n")
+        assert lines[0] == "问题标题", "第一行是问题标题"
+        assert lines[1].startswith("●") and "答主甲" in lines[1], "第二行是答主"
 
     run_comments(monkeypatch, check)
 
@@ -231,5 +233,36 @@ def test_duplicate_comments_are_deduped(monkeypatch: pytest.MonkeyPatch) -> None
             rows = app.screen.query_one("#comments").children
             assert len(rows) == 1
             assert "重复内容" in rows[0].query_one("Label").content.plain
+
+    asyncio.run(go())
+
+
+def test_header_shows_answer_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
+    """第二行是「答主 + 原回答摘要」。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10: (PARENTS, None, len(PARENTS)),
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(79, 50)) as pilot:
+            app.push_screen(CommentsScreen("a1", "问题标题", "答主甲", "这是我原来的回答"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#comments").children:
+                        break
+                except Exception:
+                    continue
+            await pilot.pause()
+            header = app.screen.query_one("#comments-header").content.plain
+            lines = header.split("\n")
+            assert lines[0] == "问题标题"
+            assert "答主甲" in lines[1] and "这是我原来的回答" in lines[1]
 
     asyncio.run(go())
