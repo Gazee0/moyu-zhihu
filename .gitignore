@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+dist/
+build/
+
+# uv / pip
+.uv-cache/
+uv.lock
+
+# 测试与工具
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 本地数据
+*.log
+.DS_Store
