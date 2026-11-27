@@ -193,3 +193,110 @@ def test_expand_scrolls_item_to_top(monkeypatch: pytest.MonkeyPatch) -> None:
     scroll_y, item_y = asyncio.run(go())
     assert scroll_y > 0, "展开后应发生滚动"
     assert item_y < 10, f"展开的回答应滚到视口上方，实际 y={item_y}"
+
+# ---- 翻页：防抖 + 保持选中 ----
+
+
+def _answers(count: int, start: int = 1) -> list[Answer]:
+    return [
+        Answer(
+            aid=f"a{start + i}",
+            qid="123",
+            author=Author(name=f"答主{start + i}"),
+            content_html="<p>" + f"第{start + i}条正文。" * 20 + "</p>",
+            votes=10,
+        )
+        for i in range(count)
+    ]
+
+
+def run_paged_reader(monkeypatch: pytest.MonkeyPatch, body) -> list[int]:
+    """20 条 + 10 条的假分页，返回调用记录。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.reader import ReaderScreen
+
+    calls: list[int] = []
+    first, second = _answers(20), _answers(10, start=21)
+
+    def fetch(client, qid, offset=0, limit=10):
+        calls.append(offset)
+        if offset == 0:
+            return Question(qid="123", title="问题", answer_count=30), first, True
+        if offset == 20:
+            return Question(qid="123", title="问题", answer_count=30), second, False
+        return Question(qid="123", title="问题", answer_count=30), [], False
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([], None)
+    )
+    monkeypatch.setattr("zhtui.ui.reader.fetch_answers", fetch)
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(ReaderScreen("123", "问题"))
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    view = app.screen.query_one("#answers")
+                    if view.children and view.children[0].query("Label"):
+                        break
+                except Exception:
+                    continue
+            await body(app, pilot)
+        return app
+
+    asyncio.run(go())
+    return calls
+
+
+def test_load_more_is_debounced(monkeypatch: pytest.MonkeyPatch) -> None:
+    """停在最后一条时连按，只应该发一次续页请求。"""
+    from textual.widgets import ListView
+
+    async def body(app, pilot) -> None:
+        screen = app.screen
+        view = screen.query_one("#answers")
+        # 等首页加载完（busy 落回 False）再模拟连按
+        for _ in range(60):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if not screen.busy:
+                break
+        # 停到最后一条，并同步连调三次（模拟一次按键风暴）
+        view.index = len(view.children) - 1
+        for _ in range(3):
+            screen.on_list_view_highlighted(ListView.Highlighted(view, view.children[-1]))
+        for _ in range(40):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if len(view.children) == 30:
+                break
+
+    calls = run_paged_reader(monkeypatch, body)
+    assert calls == [0, 20], f"续页只该请求一次，实际 {calls}"
+
+
+def test_load_more_keeps_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """续页加载后，选中项应该还停在原来那条，不跳到新加载的第一条。"""
+
+    async def body(app, pilot) -> None:
+        view = app.screen.query_one("#answers")
+        view.index = 19  # 最后一条
+        await pilot.pause()
+        for _ in range(60):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if len(view.children) == 30:
+                break
+        await pilot.pause()
+
+        assert len(view.children) == 30
+        assert view.index == 19, "选中项不该跳到新加载的条目上"
+        item = view.children[19]
+        top = view.region.y
+        assert top <= item.region.y < top + view.region.height, "选中项要留在可视区内"
+
+    run_paged_reader(monkeypatch, body)

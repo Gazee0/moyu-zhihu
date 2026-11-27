@@ -90,20 +90,25 @@ class ReaderScreen(Screen):
         offset: int,
     ) -> None:
         self.busy = False
+        had_total = self.question.answer_count
         if question.title:
             self.question = question
         elif not self.question.title:
             self.question.title = self.title_hint or "(无标题)"
         self.has_more = has_more
 
-        keep = self.query_one("#answers", ListView).index or 0
         if offset == 0:
             self.answers = list(answers)
+            self.render_question()
+            self.fill_answers(select=0)
         else:
+            # 续页只往后追加，不重建列表：选中项和滚动位置都不会动
+            start = len(self.answers)
             self.answers.extend(answers)
+            if self.question.answer_count and not had_total:
+                self.render_question()  # 总数这次才拿到，补一次问题区
+            self.append_answers(answers, start)
 
-        self.render_question()
-        self.fill_answers(select=keep if offset else 0)
         if not self.answers:
             self.set_status("这个问题还没有回答")
 
@@ -151,6 +156,14 @@ class ReaderScreen(Screen):
             view.append(ListItem(Label(self._answer_text(index, answer, width))))
         if self.answers:
             view.index = min(keep, len(self.answers) - 1)
+        self.update_status()
+
+    def append_answers(self, added: list[Answer], start: int) -> None:
+        """把新一页追加到末尾，保持当前选中项与滚动位置。"""
+        view = self.query_one("#answers", ListView)
+        width = max(20, self.size.width - 5)
+        for offset, answer in enumerate(added):
+            view.append(ListItem(Label(self._answer_text(start + offset, answer, width))))
         self.update_status()
 
     def _answer_text(self, index: int, answer: Answer, width: int) -> Text:
@@ -208,7 +221,12 @@ class ReaderScreen(Screen):
 
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
         index = event.list_view.index
-        if index is not None and index >= len(self.answers) - 1 and self.has_more and not self.busy:
+        if index is None:
+            return
+        # 选中到已加载的最后一条时预取下一页。busy 必须在这里同步置位——
+        # worker 里再置位有延迟，连按 j 会重复发同一个请求
+        if index >= len(self.answers) - 1 and self.has_more and not self.busy:
+            self.busy = True
             self.load_answers(len(self.answers))
 
     def action_toggle(self) -> None:
@@ -249,6 +267,7 @@ class ReaderScreen(Screen):
     def action_reload(self) -> None:
         self.expanded.clear()
         self.has_more = True
+        self.busy = True
         self.load_answers(0)
 
     def action_open_browser(self) -> None:
