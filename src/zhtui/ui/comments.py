@@ -146,7 +146,7 @@ class CommentsScreen(Screen):
         if comment.child_count > 0:
             meta.append(f"{comment.child_count} 条回复")
         if meta:
-            text.append("  " + " · ".join(meta), style=muted)
+            text.append("  " + "  ".join(meta), style=muted)
         text.append("\n")
 
         body = html_render.render(comment.content_html)
@@ -180,14 +180,14 @@ class CommentsScreen(Screen):
                 text.stylize(muted, start, len(text))
             remaining = comment.child_count - len(replies)
             if remaining > 0:
-                more = " · m 加载" if self.reply_cursor.get(comment.cid) else ""
+                more = "  m 加载" if self.reply_cursor.get(comment.cid) else ""
                 text.append(f"\n\n    还有 {remaining} 条回复{more}", style=muted)
         text.append("\n")
         return text
 
     def update_status(self) -> None:
-        tail = " · 还有更多" if self.cursor else ""
-        self.set_status(f"{len(self.comments)} 条评论（按赞排序） · 已展开 {len(self.expanded)} 条{tail}")
+        tail = "  还有更多" if self.cursor else ""
+        self.set_status(f"{len(self.comments)} 条评论（按赞排序）  已展开 {len(self.expanded)} 条{tail}")
 
     def set_status(self, message: str, *, error: bool = False) -> None:
         style = "bold red" if error else "dim"

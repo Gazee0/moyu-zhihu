@@ -62,7 +62,7 @@ def row_from_hot(item: HotItem) -> Row:
         key=f"hot:{item.qid}",
         title=item.title,
         list_meta=item.heat,
-        info=" · ".join(info),
+        info="  ".join(info),
         excerpt=item.excerpt,
         image_url=item.image_url,
         qid=item.qid,
@@ -80,12 +80,12 @@ def row_from_feed(item: FeedItem) -> Row:
         info.append(f"{format_count(item.comments)} 评论")
     if item.created:
         info.append(datetime.fromtimestamp(item.created).strftime("%Y-%m-%d"))
-    meta = f"{item.author} · ▲{format_count(item.votes)}" if item.votes else item.author
+    meta = f"{item.author}  ▲{format_count(item.votes)}" if item.votes else item.author
     return Row(
         key=item.key,
         title=item.title,
         list_meta=meta,
-        info=" · ".join(info),
+        info="  ".join(info),
         excerpt=item.excerpt,
         image_url=item.image_url,
         qid=item.qid,
@@ -193,7 +193,7 @@ class HomeScreen(Screen):
         body.append("  b 从浏览器读取 Cookie\n", style=palette.body(self.app))
         body.append("  c 粘贴 Cookie\n", style=palette.body(self.app))
         self.query_one("#preview-body", Static).update(body)
-        self.set_status("未登录 · 按 s 登录")
+        self.set_status("未登录  按 s 登录")
 
     def render_tabs(self) -> None:
         tabs = Text()
@@ -215,11 +215,10 @@ class HomeScreen(Screen):
     def refresh_status(self) -> None:
         """切标签/刷新后状态栏跟着当前数据源走。"""
         if self.mode == "hot":
-            self.set_status(f"热榜 {len(self.hot_rows)} 条 · 更新于 {self._stamp()}")
+            self.set_status(f"热榜 {len(self.hot_rows)} 条  更新于 {self._stamp()}")
         else:
-            more = " · 还有更多" if self.feed_next else ""
             self.set_status(
-                f"推荐 {len(self.feed_rows)} 条 · 更新于 {self._stamp()}{more}"
+                f"推荐 {len(self.feed_rows)} 条  更新于 {self._stamp()}"
             )
 
     # ---- 数据：热榜 ----
@@ -254,7 +253,7 @@ class HomeScreen(Screen):
             return
         self.remove_class("feed-mode")
         self.fill_rows("hot", select=self.selection["hot"])
-        self.set_status(f"热榜 {len(rows)} 条 · 更新于 {self._stamp()}")
+        self.set_status(f"热榜 {len(rows)} 条  更新于 {self._stamp()}")
 
     # ---- 数据：推荐 ----
 
@@ -355,8 +354,7 @@ class HomeScreen(Screen):
             view.append(ListItem(Label(self._row_text(mode, start + offset, row, width))))
 
     def refresh_status_after_feed(self) -> None:
-        more = " · 还有更多" if self.feed_next else ""
-        self.set_status(f"推荐 {len(self.feed_rows)} 条 · 更新于 {self._stamp()}{more}")
+        self.set_status(f"推荐 {len(self.feed_rows)} 条  更新于 {self._stamp()}")
 
     def list_width(self, mode: str) -> int:
         """列表可用宽度；视图刚切显示时 size 可能还是 0，用屏宽兜底。"""
@@ -671,7 +669,7 @@ class HomeScreen(Screen):
 
     def action_open(self) -> None:
         if not self.app.session:
-            self.set_status("未登录 · 按 s 打开设置登录")
+            self.set_status("未登录  按 s 打开设置登录")
             return
         lv = self.view()
         index = lv.index or 0

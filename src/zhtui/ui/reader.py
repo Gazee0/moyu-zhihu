@@ -236,7 +236,7 @@ class ReaderScreen(Screen):
         if when:
             meta.append(when)
         if meta:
-            text.append("  " + " · ".join(meta), style=muted)
+            text.append("  " + "  ".join(meta), style=muted)
         # 作者与正文之间不留空行（间距减半）
         text.append("\n")
 
