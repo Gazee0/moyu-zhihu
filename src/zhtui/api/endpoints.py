@@ -12,15 +12,15 @@ HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
 
 
 def fetch_hot(client: Client, limit: int = 50) -> list[HotItem]:
-    """热榜。
+    """热榜（与 zhihu.com/hot 网页一致的全站榜单）。
 
-    主接口是创作者热榜，字段更全；失败时退回全站热榜。两者形态不同，
-    由 HotItem 的两个 from_* 归一化。
+    主接口 `hot-lists/total` 就是网页版那个榜，带「914 万热度」这类文案；
+    失败时退回创作者热榜（另一套排序，字段也不同）。
     登录失效与风控要原样抛出，不能当成"接口坏了"去走备用。
     """
     try:
-        data = client.get(HOT_RANK, params={"domain": 0, "limit": limit})
-        items = _collect(data, HotItem.from_rank)
+        data = client.get(HOT_BILLBOARD, params={"limit": limit, "desktop": "true"})
+        items = _collect(data, HotItem.from_billboard)
         if items:
             return items
     except (AuthError, RiskBlocked):
@@ -28,8 +28,8 @@ def fetch_hot(client: Client, limit: int = 50) -> list[HotItem]:
     except ApiError:
         pass
 
-    data = client.get(HOT_BILLBOARD, params={"limit": limit})
-    return _collect(data, HotItem.from_billboard)
+    data = client.get(HOT_RANK, params={"domain": 0, "limit": limit})
+    return _collect(data, HotItem.from_rank)
 
 
 def _collect(data: Any, parser) -> list[HotItem]:

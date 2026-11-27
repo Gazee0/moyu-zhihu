@@ -167,11 +167,11 @@ class HomeScreen(Screen):
         if item.heat:
             meta.append(item.heat)
         if item.answers:
-            meta.append(f"新增回答 {item.answers}")
+            meta.append(f"回答 {item.answers}")
         if item.followers:
-            meta.append(f"新增关注 {item.followers}")
+            meta.append(f"关注 {item.followers}")
         if meta:
-            text.append("   ".join(meta) + "\n\n", style="dim")
+            text.append(" · ".join(meta) + "\n\n", style="dim")
         text.append("Enter 查看回答\n", style="dim")
         text.append(f"zhihu.com/question/{item.qid}", style="dim italic")
         self.query_one("#preview-body", Static).update(text)

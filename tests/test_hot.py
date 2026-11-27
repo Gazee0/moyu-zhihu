@@ -91,19 +91,21 @@ def test_from_billboard_uses_detail_text() -> None:
     assert item.followers == 3400
 
 
-def test_fetch_hot_primary_path() -> None:
-    client = FakeClient(RANK_PAYLOAD)
-    items = fetch_hot(client)
-    assert [i.qid for i in items] == ["111", "222"]
-    assert items[1].heat == "910万 热度"
-    assert len(client.calls) == 1
-
-
-def test_fetch_hot_falls_back_on_api_error() -> None:
-    client = FakeClient(ApiError("boom", status=500), BILLBOARD_PAYLOAD)
+def test_fetch_hot_uses_billboard_first() -> None:
+    """主接口必须是网页版那个全站榜单。"""
+    client = FakeClient(BILLBOARD_PAYLOAD)
     items = fetch_hot(client)
     assert [i.qid for i in items] == ["333", "444"]
-    assert items[1].title == "只有摘要"
+    assert items[0].heat == "910 万热度"
+    assert len(client.calls) == 1
+    assert "hot-lists/total" in client.calls[0][0]
+
+
+def test_fetch_hot_falls_back_to_creator_rank() -> None:
+    client = FakeClient(ApiError("boom", status=500), RANK_PAYLOAD)
+    items = fetch_hot(client)
+    assert [i.qid for i in items] == ["111", "222"]
+    assert items[0].heat == "2.6万 热度"
     assert len(client.calls) == 2
 
 
