@@ -122,6 +122,7 @@ class HomeScreen(Screen):
         self._preview_seq = 0
         self._image_timer = None
         self._mouse_ready = False
+        self._last_mouse: tuple[int, int] | None = None
         self._protocol = inline.detect()
         self._image_cls = _image_class(self._protocol)
 
@@ -485,6 +486,15 @@ class HomeScreen(Screen):
     def on_mouse_move(self, event: events.MouseMove) -> None:
         if not self._mouse_ready:
             return
+        # 终端在启动/获得焦点时会主动报一次鼠标位置，那不是用户移动，
+        # 用它只做位置基准，等真正移动了再接管选中
+        position = (event.screen_x, event.screen_y)
+        if self._last_mouse is None:
+            self._last_mouse = position
+            return
+        if position == self._last_mouse:
+            return
+        self._last_mouse = position
         if self._over_image(event.widget):
             self.set_status("点击图片可在浏览器打开原图")
             return

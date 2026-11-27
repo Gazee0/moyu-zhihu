@@ -97,6 +97,9 @@ def test_hover_previews_hovered_item(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             await asyncio.sleep(0.6)  # 等鼠标接管生效
             items = list(app.screen.query("#list ListItem"))
+            # 第一次移动只作为位置基准，第二次才真正触发悬停选中
+            await pilot.hover(items[0])
+            await pilot.pause()
             await pilot.hover(items[1])
             await pilot.pause()
             hovered = app.screen.query_one("#preview-body").content.plain
