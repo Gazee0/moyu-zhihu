@@ -104,7 +104,6 @@ class HomeScreen(Screen):
         Binding("m", "open_image", "图片", show=False),
         ("enter", "open", "打开"),
         ("s", "app.settings", "设置"),
-        ("l", "app.login", "登录"),
         ("m", "app.boss", "老板键"),
         ("o", "open_image", "图片"),
         Binding("j", "down", "下移", show=False),

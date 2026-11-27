@@ -88,6 +88,7 @@ class LoginScreen(Screen):
     """扫码登录主界面。"""
 
     BINDINGS = [
+        ("escape", "back", "返回"),
         ("r", "restart", "重新生成"),
         ("c", "cookie_login", "Cookie 登录"),
         ("o", "open_link", "浏览器打开"),
@@ -114,6 +115,11 @@ class LoginScreen(Screen):
                 id="login-hint",
             )
         yield Footer()
+
+    def action_back(self) -> None:
+        """从设置页进来时可以返回；作为根屏幕时什么都不做。"""
+        if len(self.app.screen_stack) > 1:
+            self.dismiss(None)
 
     def on_mount(self) -> None:
         # 矮终端（如 24 行）藏掉标题与留白，把空间让给二维码

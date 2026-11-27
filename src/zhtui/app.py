@@ -43,13 +43,13 @@ class HelpScreen(ModalScreen):
 
         body.append("快捷键\n", style="bold")
         for keys, desc in (
-            ("1 / 2", "热榜 / 推荐"),
+            ("1 / 2", "推荐 / 热榜"),
             ("j/k ↑↓", "上下移动"),
             ("Enter", "打开阅读"),
             ("c", "查看评论"),
             ("v", "赞同"),
             ("n / p", "下一篇 / 上一篇回答"),
-            ("s", "设置"),
+            ("s", "设置（主题 / 图片 / 登录登出）"),
             ("m", "老板键"),
             ("r", "刷新"),
             ("o", "打开配图"),
@@ -202,6 +202,21 @@ class ZhtuiApp(App):
         border-bottom: solid $panel;
     }
     #comments { height: 1fr; background: transparent; }
+
+    #settings-page { height: 1fr; }
+    #settings-title { height: 1; padding: 0 1; }
+    #settings { height: 1fr; background: transparent; }
+    #settings Label { width: 100%; }
+    #settings ListItem {
+        background: transparent;
+        border-left: blank $surface;
+        padding-left: 1;
+    }
+    #settings ListItem.-highlight {
+        background: transparent;
+        border-left: heavy $primary;
+    }
+    #settings-status { height: 1; padding: 0 1; }
     #comments Label { width: 100%; }
     #comments ListItem {
         background: transparent;
@@ -331,16 +346,13 @@ class ZhtuiApp(App):
             self.push_screen(HelpScreen())
 
     def action_settings(self) -> None:
-        self.notify_once("设置页在 B7 实现")
+        from .ui.settings import SettingsScreen
+
+        if not isinstance(self.screen, SettingsScreen):
+            self.push_screen(SettingsScreen())
 
     def action_boss(self) -> None:
         self.notify_once("老板键在 B8 实现")
-
-    def action_login(self) -> None:
-        if self.session:
-            self.notify_once("已登录；退出登录在 B7 设置页")
-        elif not isinstance(self.screen, LoginScreen):
-            self.push_screen(LoginScreen())
 
     def notify_once(self, message: str) -> None:
         """把提示写到当前屏幕的状态栏（没有就退回 toast）。"""
