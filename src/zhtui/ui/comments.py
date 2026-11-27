@@ -13,12 +13,12 @@ from textual.screen import Screen
 from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
-from ..api.endpoints import fetch_child_comments, fetch_comments
+from ..api.endpoints import fetch_child_comments, fetch_comments_bulk
 from ..api.models import Comment
 from ..render import html as html_render
 from .textfit import clip_display_lines
 
-PAGE_SIZE = 20
+BULK_PAGES = 10        # 一次最多拉多少页（每页 20 条）
 CONTENT_MAX_LINES = 5
 REPLY_MAX_LINES = 2
 
@@ -42,6 +42,7 @@ class CommentsScreen(Screen):
         self.replies: dict[str, list[Comment]] = {}
         self.expanded: set[str] = set()
         self.has_more = True
+        self.next_offset = 0
         self.busy = False
 
     # ---- 布局 ----
@@ -76,7 +77,9 @@ class CommentsScreen(Screen):
         if offset == 0:
             self._post(self.set_status, "加载中…")
         try:
-            comments, has_more = fetch_comments(self.app.api, self.aid, offset=offset, limit=PAGE_SIZE)
+            comments, has_more = fetch_comments_bulk(
+                self.app.api, self.aid, start=offset, pages=BULK_PAGES
+            )
         except AuthError:
             self._post(self.app.require_login)
             return
@@ -98,6 +101,9 @@ class CommentsScreen(Screen):
             self.expanded.clear()
         else:
             self.comments.extend(comments)
+        # 接口不支持按赞排序，这里自己排：爱心多的在前
+        self.comments.sort(key=lambda c: c.votes, reverse=True)
+        self.next_offset = len(self.comments)
         self.fill(select=keep if offset else 0)
         if not self.comments:
             self.set_status("还没有评论")
@@ -153,7 +159,9 @@ class CommentsScreen(Screen):
 
     def update_status(self) -> None:
         tail = " · 还有更多" if self.has_more else ""
-        self.set_status(f"{len(self.comments)} 条评论 · 已展开 {len(self.expanded)} 条{tail}")
+        self.set_status(
+            f"{len(self.comments)} 条评论（按赞排序） · 已展开 {len(self.expanded)} 条{tail}"
+        )
 
     def set_status(self, message: str, *, error: bool = False) -> None:
         style = "bold red" if error else "dim"
@@ -209,7 +217,7 @@ class CommentsScreen(Screen):
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
         index = event.list_view.index
         if index is not None and index >= len(self.comments) - 1 and self.has_more and not self.busy:
-            self.load(len(self.comments))
+            self.load(self.next_offset)
 
     def action_down(self) -> None:
         self.query_one("#comments", ListView).action_cursor_down()

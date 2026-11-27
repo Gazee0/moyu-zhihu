@@ -143,17 +143,43 @@ def fetch_comments(
     offset: int = 0,
     limit: int = 20,
 ) -> tuple[list[Comment], bool]:
-    """回答的一级评论。返回 (评论列表, 是否还有更多)。"""
+    """回答的一级评论（v4 接口）。
+
+    为什么不用 v5：v5 字段更全（like_count、child_comment_count），但实测
+    只返回约一半评论（73 条的总数只给 37 条），完整性更重要。
+    v4 单页上限 20 条，也不支持排序参数，排序在前端做。
+    """
     data = client.get(
         f"{API_V4}/answers/{aid}/comments",
         params={"limit": limit, "offset": offset},
     )
     rows = data.get("data") if isinstance(data, dict) else None
     rows = rows if isinstance(rows, list) else []
-    comments = [_comment_of(raw) for raw in rows if isinstance(raw, dict)]
-    comments = [c for c in comments if c.cid]
+    comments = [c for c in (_comment_of(raw) for raw in rows if isinstance(raw, dict)) if c.cid]
     paging = data.get("paging") if isinstance(data, dict) else None
     has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
+    return comments, has_more
+
+
+def fetch_comments_bulk(
+    client: Client,
+    aid: str,
+    *,
+    start: int = 0,
+    pages: int = 10,
+) -> tuple[list[Comment], bool]:
+    """连拉多页（每页 20 条），供前端整体排序。"""
+    comments: list[Comment] = []
+    offset = start
+    has_more = False
+    for _ in range(max(1, pages)):
+        batch, has_more = fetch_comments(client, aid, offset=offset, limit=20)
+        if not batch:
+            break
+        comments.extend(batch)
+        offset += len(batch)
+        if not has_more:
+            break
     return comments, has_more
 
 
@@ -161,13 +187,12 @@ def fetch_child_comments(
     client: Client,
     cid: str,
     *,
-    offset: int = 0,
-    limit: int = 10,
+    limit: int = 20,
 ) -> tuple[list[Comment], bool]:
     """某条评论的回复。"""
     data = client.get(
         f"{API_V4}/comments/{cid}/child_comments",
-        params={"limit": limit, "offset": offset},
+        params={"limit": limit, "offset": 0},
     )
     rows = data.get("data") if isinstance(data, dict) else None
     rows = rows if isinstance(rows, list) else []
@@ -185,6 +210,7 @@ def _comment_of(raw: dict[str, Any]) -> Comment:
         cid=str(raw.get("id") or ""),
         author=name,
         content_html=str(raw.get("content") or ""),
-        votes=_as_int(raw.get("vote_count")),
+        votes=_as_int(raw.get("like_count")) or _as_int(raw.get("vote_count")),
         created=_as_int(raw.get("created_time")),
+        child_count=_as_int(raw.get("child_comment_count")),
     )

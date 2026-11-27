@@ -20,12 +20,16 @@ REPLIES = [
 ]
 
 
-def run_comments(monkeypatch: pytest.MonkeyPatch, actions=None, replies=None):
+def run_comments(monkeypatch: pytest.MonkeyPatch, actions=None, replies=None, comments=None):
     from zhtui.app import ZhtuiApp
     from zhtui.ui.comments import CommentsScreen
 
     monkeypatch.setattr(
-        "zhtui.ui.comments.fetch_comments", lambda client, aid, offset=0, limit=20: (PARENTS, True)
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, start=0, pages=10: (
+            comments if comments is not None else PARENTS,
+            False,
+        ),
     )
     monkeypatch.setattr(
         "zhtui.ui.comments.fetch_child_comments",
@@ -110,6 +114,24 @@ class FakeClient:
 
     def get(self, url, params=None, headers=None):
         return self.payload
+
+
+def test_comments_sorted_by_votes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from zhtui.api.models import Comment as C
+
+    mixed = [
+        C(cid="a", author="低赞", content_html="<p>1 赞</p>", votes=1),
+        C(cid="b", author="高赞", content_html="<p>9 赞</p>", votes=9),
+        C(cid="c", author="中赞", content_html="<p>5 赞</p>", votes=5),
+    ]
+    async def check(app, pilot):
+        labels = [
+            item.query_one("Label").content.plain
+            for item in app.screen.query_one("#comments").children
+        ]
+        assert ["9 赞" in labels[0], "5 赞" in labels[1], "1 赞" in labels[2]] == [True, True, True]
+
+    run_comments(monkeypatch, check, comments=mixed)
 
 
 def test_fetch_comments_parses_author_member() -> None:
