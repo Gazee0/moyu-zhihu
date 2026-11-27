@@ -14,8 +14,12 @@ from textual.color import Color
 
 
 def _background(app) -> Color:
+    """取配色的基准底色：屏幕透明时（直接用终端背景）退到主题里的 background。"""
     background = app.screen.styles.background
-    return background if isinstance(background, Color) else Color(21, 23, 28)
+    if isinstance(background, Color) and background.a > 0:
+        return background
+    theme_background = app.theme_variables.get("background")
+    return Color.parse(theme_background) if theme_background else Color(21, 23, 28)
 
 
 def _mix(app, ratio: float) -> str:

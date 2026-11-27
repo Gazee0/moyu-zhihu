@@ -84,8 +84,14 @@ class ZhtuiApp(App):
     SUB_TITLE = "摸鱼版"
 
     CSS = """
+    /* App 自己也别铺底色（Textual 默认会用 $background 铺满），
+       这样整块界面完全交给终端背景 */
+    App {
+        background: transparent;
+    }
     Screen {
-        background: $background;
+        /* 不铺底色，直接用终端自己的背景，整块界面才不会像贴了一层灰膜 */
+        background: transparent;
         color: $foreground;
     }
     /* 滚动条收窄到 1 格，别占掉正文宽度 */

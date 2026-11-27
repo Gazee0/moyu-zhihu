@@ -38,3 +38,31 @@ def test_home_lists_stay_transparent_when_focused() -> None:
             assert view.styles.background_tint.a == 0
 
     asyncio.run(run())
+
+def test_app_and_screen_are_transparent() -> None:
+    """整块界面不铺底色，交给终端自己的背景。"""
+
+    async def run() -> None:
+        app = ZhtuiApp(config=Config(), session=None)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            assert app.styles.background.a == 0, "App 不该铺底色"
+            assert app.screen.styles.background.a == 0, "Screen 不该铺底色"
+
+    asyncio.run(run())
+
+
+def test_bars_have_no_background() -> None:
+    """顶部标签栏、状态栏、底部键位栏都透明。"""
+
+    async def run() -> None:
+        app = ZhtuiApp(config=Config(), session=None)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            for selector in ("#tabbar", "#statusbar"):
+                assert app.screen.query_one(selector).styles.background.a == 0, selector
+            from textual.widgets import Footer
+
+            assert app.screen.query_one(Footer).styles.background.a == 0
+
+    asyncio.run(run())
