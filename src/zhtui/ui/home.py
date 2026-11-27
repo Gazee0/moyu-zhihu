@@ -343,16 +343,21 @@ class HomeScreen(Screen):
             return rows[index].key
         return ""
 
-    def _restore_by_key(self, mode: str) -> None:
+    def _restore_by_key(self, mode: str, attempt: int = 0) -> None:
         """刷新后把刷新前那条重新选中；它不在新列表里就保持现状。"""
+        if not self.is_mounted:
+            return
         key = self._restore_key
-        self._restore_key = ""
         if not key:
             return
         rows = self.hot_rows if mode == "hot" else self.feed_rows
         view = self.view(mode)
+        # append 是异步挂载的，列表还没铺满时下一帧再来
         if len(view.children) != len(rows):
+            if attempt < 8:
+                self.set_timer(0.01, lambda: self._restore_by_key(mode, attempt + 1))
             return
+        self._restore_key = ""
         for index, row in enumerate(rows):
             if row.key == key:
                 self._apply_highlight(mode, index)
