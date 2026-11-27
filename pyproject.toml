@@ -1,5 +1,5 @@
 [project]
-name = "zhtui"
+name = "moyu-zhihu"
 version = "0.1.0"
 description = "知乎终端客户端，摸鱼用"
 readme = "README.md"
@@ -19,7 +19,7 @@ dev = ["pytest>=8.0"]
 zht = "zhtui.app:main"
 
 [project.urls]
-Homepage = "https://github.com/edy/zhtui"
+Homepage = "https://github.com/Gazee0/moyu-zhihu"
 
 [build-system]
 requires = ["hatchling"]
