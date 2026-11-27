@@ -12,7 +12,9 @@ from zhtui.config import Config
 from zhtui.session import Session
 
 
-def run_preview(item: HotItem, config: Config, monkeypatch, timeout: float = 4.0) -> str:
+def run_preview(
+    item: HotItem, config: Config, monkeypatch, timeout: float = 4.0, size: tuple[int, int] = (79, 50)
+) -> str:
     from zhtui.app import ZhtuiApp
 
     monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [item])
@@ -20,7 +22,7 @@ def run_preview(item: HotItem, config: Config, monkeypatch, timeout: float = 4.0
     async def go():
         app = ZhtuiApp(config=config, session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         text = ""
-        async with app.run_test(size=(79, 50)) as pilot:
+        async with app.run_test(size=size) as pilot:
             await pilot.press("2")  # 1 是推荐，2 才是热榜
             deadline = time.time() + timeout
             while time.time() < deadline:
@@ -48,11 +50,20 @@ ITEM = HotItem(
 
 
 def test_preview_shows_meta_and_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
-    text = run_preview(ITEM, Config(), monkeypatch)
+    # 50 列宽的预览区放不下 38 字符的 URL，这里用正常终端宽度
+    text = run_preview(ITEM, Config(), monkeypatch, size=(100, 50))
     assert "709 万热度" in text
     assert "145 回答" in text
     assert "蔡磊已进入渐冻症终末期" in text
     assert "zhihu.com/question/2109172404547228699" in text
+
+
+def test_preview_truncates_long_url_on_narrow_screen(monkeypatch: pytest.MonkeyPatch) -> None:
+    """窄屏放不下就截断（带省略号），不要把整行折成两段。"""
+    text = run_preview(ITEM, Config(), monkeypatch, size=(79, 50))
+    assert "zhihu.com/question/2109" in text
+    assert "2109172404547228699" not in text
+    assert "…" in text
 
 
 def test_preview_hints_when_terminal_lacks_protocol(monkeypatch: pytest.MonkeyPatch) -> None:

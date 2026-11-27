@@ -341,7 +341,7 @@ class HomeScreen(Screen):
         available = lv.size.width
         if available < 20:
             available = (
-                self.size.width if mode == "feed" else max(20, int(self.size.width * 0.45))
+                self.size.width if mode == "feed" else max(20, int(self.size.width * 0.50))
             )
         return max(16, available - 4)
 

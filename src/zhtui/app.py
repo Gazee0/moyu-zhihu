@@ -108,7 +108,8 @@ class ZhtuiApp(App):
     #main { height: 1fr; }
     /* 两个标签各用一个 ListView：切换只切显示，不重建列表 */
     #list-feed, #list-hot {
-        width: 45%;
+        /* 热榜是左右两列，各占一半（右列的 1 格分隔线算在右列里） */
+        width: 50%;
         /* 列表区不要底色：ListView 默认是 $surface，聚焦时还会叠 5% 前景 tint，都去掉 */
         background: transparent;
         background-tint: $foreground 0%;
