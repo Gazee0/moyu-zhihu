@@ -143,6 +143,7 @@ class FeedItem:
     created: int = 0
     image_url: str = ""
     url: str = ""
+    content_html: str = ""
 
     @property
     def key(self) -> str:
@@ -184,6 +185,7 @@ class FeedItem:
             created=_int(target.get("created_time")),
             image_url=_text(target.get("thumbnail")) or _text(target.get("image_url")),
             url=url,
+            content_html=_text(target.get("content")),
         )
         return item if item.title else None
 

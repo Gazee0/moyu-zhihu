@@ -17,10 +17,11 @@ from textual.widgets import Footer, Label, ListItem, ListView, Static
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_hot, fetch_recommend
 from ..api.models import FeedItem, HotItem, format_count
+from ..render import html as html_render
 from ..render import images, inline
 from .avatar import avatar
 from .reader import ReaderScreen
-from .textfit import split_two_lines
+from .textfit import clip_display_lines, split_two_lines
 
 THUMB_WIDTH = 32      # 缩略图最大列数
 THUMB_MAX_ROWS = 9    # 缩略图最大行数
@@ -41,6 +42,7 @@ class Row:
     kind: str = "hot"         # hot | answer | article
     url: str = ""
     hint: str = ""
+    content_html: str = ""
 
 
 def row_from_hot(item: HotItem) -> Row:
@@ -86,6 +88,7 @@ def row_from_feed(item: FeedItem) -> Row:
         kind=item.kind,
         url=item.url,
         hint="Enter 阅读" if item.kind == "answer" else "Enter 浏览器打开",
+        content_html=item.content_html,
     )
 
 
@@ -96,6 +99,8 @@ class HomeScreen(Screen):
         ("1", "tab_hot", "热榜"),
         ("2", "tab_feed", "推荐"),
         ("r", "reload", "刷新"),
+        ("space", "toggle", "展开/收起"),
+        Binding("m", "open_image", "图片", show=False),
         ("enter", "open", "打开"),
         ("s", "app.settings", "设置"),
         ("l", "app.login", "登录"),
@@ -112,6 +117,7 @@ class HomeScreen(Screen):
         self.feed_rows: list[Row] = []
         self.feed_next: str | None = None
         self.feed_keys: set[str] = set()
+        self.feed_expanded: set[str] = set()
         self.busy = False
         self._preview_seq = 0
         self._image_timer = None
@@ -171,6 +177,16 @@ class HomeScreen(Screen):
     def _stamp(self) -> str:
         return datetime.now().strftime("%H:%M")
 
+    def refresh_status(self) -> None:
+        """切标签/刷新后状态栏跟着当前数据源走。"""
+        if self.mode == "hot":
+            self.set_status(f"热榜 {len(self.hot_rows)} 条 · 更新于 {self._stamp()}")
+        else:
+            more = " · 还有更多" if self.feed_next else ""
+            self.set_status(
+                f"推荐 {len(self.feed_rows)} 条 · 更新于 {self._stamp()}{more}"
+            )
+
     # ---- 数据：热榜 ----
 
     @work(thread=True, exclusive=True, group="hot")
@@ -201,6 +217,7 @@ class HomeScreen(Screen):
             self.show_message(Text("热榜是空的，按 r 重试", style="dim"))
             self.set_status("热榜为空")
             return
+        self.remove_class("feed-mode")
         self.fill_rows(select=0)
         self.set_status(f"热榜 {len(rows)} 条 · 更新于 {self._stamp()}")
 
@@ -266,6 +283,48 @@ class HomeScreen(Screen):
             self.update_preview(lv.index or 0)
 
     def _row_text(self, index: int, row: Row, width: int) -> Text:
+        """推荐用卡片（标题 + 作者 + 摘要/正文），热榜用三行紧凑样式。"""
+        if self.mode == "feed":
+            return self._card_text(index, row, width)
+        return self._hot_text(index, row, width)
+
+    def _card_text(self, index: int, row: Row, width: int) -> Text:
+        """网页版那种卡片：标题、作者、摘要；展开后直接显示全文。"""
+        expanded = row.key in self.feed_expanded and bool(row.content_html)
+        prefix = f"{'▾' if expanded else '▸'} {index:>2} "
+        indent = " " * cell_len(prefix)
+        inner = width - cell_len(prefix)
+        first, second = split_two_lines(row.title, inner)
+
+        text = Text()
+        text.append(prefix, style="dim")
+        text.append(first, style="bold")
+        if second:
+            text.append("\n")
+            text.append(indent, style="dim")
+            text.append(second, style="bold")
+        text.append("\n")
+
+        text.append(indent, style="dim")
+        text.append_text(avatar(row.author or "?"))
+        text.append(row.author or "匿名用户", style="bold")
+        if row.info:
+            text.append("  " + row.info, style="dim")
+        text.append("\n")
+
+        if expanded:
+            body = html_render.render(row.content_html)
+            text.append_text(clip_display_lines(body, 200, inner))
+        elif row.excerpt:
+            body = html_render.render(_escape_text(row.excerpt))
+            text.append_text(clip_display_lines(body, 4, inner))
+        else:
+            text.append(indent, style="dim")
+            text.append("(无摘要)", style="dim")
+        text.append("\n")
+        return text
+
+    def _hot_text(self, index: int, row: Row, width: int) -> Text:
         """序号 + 标题（最多两行）+ 一行元信息。"""
         prefix = f"{index:>2} "
         indent = " " * cell_len(prefix)
@@ -488,6 +547,29 @@ class HomeScreen(Screen):
             self.app.open_url(row.url)
             self.set_status("文章阅读页后续接入，先在浏览器打开")
 
+    def action_toggle(self) -> None:
+        """推荐卡片展开/收起全文（正文已经在接口里，不用再请求）。"""
+        if self.mode != "feed":
+            self.set_status("热榜没有可展开的内容")
+            return
+        lv = self.query_one("#list", ListView)
+        index = lv.index
+        if index is None or not (0 <= index < len(self.rows)):
+            return
+        row = self.rows[index]
+        if not row.content_html:
+            self.set_status("这条没有正文")
+            return
+        if row.key in self.feed_expanded:
+            self.feed_expanded.discard(row.key)
+        else:
+            self.feed_expanded.add(row.key)
+        # 只重绘这一条，保住选中态
+        width = max(16, lv.size.width - 2)
+        item = lv.children[index]
+        item.query_one("Label").update(self._row_text(index + 1, row, width))
+        item.refresh(layout=True)
+
     def action_reload(self) -> None:
         if self.mode == "hot":
             self.load_hot()
@@ -499,18 +581,23 @@ class HomeScreen(Screen):
 
     def action_tab_hot(self) -> None:
         self.mode = "hot"
+        self.remove_class("feed-mode")
         self.render_tabs()
         if self.hot_rows:
             self.fill_rows(select=self.query_one("#list", ListView).index)
+            self.refresh_status()
             self.query_one("#list", ListView).focus()
         else:
             self.load_hot()
 
     def action_tab_feed(self) -> None:
         self.mode = "feed"
+        self.add_class("feed-mode")
+        self.hide_image()
         self.render_tabs()
         if self.feed_rows:
             self.fill_rows(select=self.query_one("#list", ListView).index)
+            self.refresh_status()
             self.query_one("#list", ListView).focus()
         else:
             self.load_feed()
@@ -551,3 +638,7 @@ def _image_class(protocol):
         return inline.widget_class(protocol)
     except Exception:
         return None
+
+
+def _escape_text(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

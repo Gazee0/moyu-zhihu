@@ -189,3 +189,109 @@ def test_feed_dedupes_on_append(monkeypatch: pytest.MonkeyPatch) -> None:
         return app
 
     asyncio.run(go())
+
+
+def test_feed_cards_and_expand(monkeypatch: pytest.MonkeyPatch) -> None:
+    """推荐用卡片流：标题 + 作者 + 摘要，空格展开全文。"""
+    from zhtui.app import ZhtuiApp
+
+    content = "<p>" + "这是完整正文的第一段内容。" * 20 + "</p>"
+    raw = {
+        "target": {
+            "type": "answer",
+            "id": 777,
+            "excerpt": "这是摘要",
+            "content": content,
+            "voteup_count": 42,
+            "comment_count": 3,
+            "created_time": 1764172800,
+            "author": {"name": "卡片作者"},
+            "question": {"id": 888, "title": "卡片标题"},
+        }
+    }
+    item = FeedItem.from_raw(raw)
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([item], None)
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("2")
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list").children:
+                    break
+            await pilot.pause()
+
+            # 推荐模式不显示右侧预览
+            assert app.screen.query_one("#preview").styles.display == "none"
+
+            first = app.screen.query_one("#list").children[0].query_one("Label").content.plain
+            assert first.startswith("▸"), "折叠标记"
+            assert "卡片标题" in first
+            assert "卡片作者" in first
+            assert "这是摘要" in first
+
+            view = app.screen.query_one("#list")
+            view.index = 0
+            await pilot.pause()
+            await pilot.press("space")
+            for _ in range(40):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                text = view.children[0].query_one("Label").content.plain
+                if "完整正文" in text:
+                    break
+            text = view.children[0].query_one("Label").content.plain
+            assert text.startswith("▾"), "展开后标记变 ▾"
+            assert " 1 " in text.split("\n")[0], "展开后序号不应错位"
+            assert "这是完整正文的第一段内容" in text
+
+        return app
+
+    asyncio.run(go())
+
+
+def test_status_follows_tab(monkeypatch: pytest.MonkeyPatch) -> None:
+    from zhtui.api.models import HotItem
+    from zhtui.app import ZhtuiApp
+
+    hot = [HotItem(qid="1", title="热榜标题", heat="1 万热度")]
+    feed = [FeedItem.from_raw(ANSWER_RAW)]
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: hot)
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: (feed, None)
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list").children:
+                    break
+            await pilot.pause()
+            await pilot.press("2")
+            for _ in range(40):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if "推荐" in app.screen.query_one("#statusbar").content.plain:
+                    break
+            assert "推荐" in app.screen.query_one("#statusbar").content.plain
+
+            await pilot.press("1")
+            for _ in range(40):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if "热榜" in app.screen.query_one("#statusbar").content.plain:
+                    break
+            assert "热榜" in app.screen.query_one("#statusbar").content.plain
+            assert app.screen.query_one("#preview").styles.display != "none"
+
+    asyncio.run(go())

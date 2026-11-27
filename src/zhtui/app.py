@@ -122,6 +122,9 @@ class ZhtuiApp(App):
         width: 1fr;
         border-left: solid $panel;
     }
+    /* 推荐模式：卡片流，不需要右侧预览 */
+    HomeScreen.feed-mode #preview { display: none; }
+    HomeScreen.feed-mode #list { width: 100%; }
     #preview-scroll {
         width: 1fr;
         height: 1fr;
