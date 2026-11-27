@@ -126,6 +126,10 @@ def fetch_answers(
 
     paging = data.get("paging") if isinstance(data, dict) else None
     has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
+    # 回答总数：paging.totals 是权威值（网页上"共 N 个回答"就用它），
+    # question.answer_count 有时不给，两个都拿不到就留在 0，界面只显示已加载数
+    if isinstance(paging, dict):
+        question.answer_count = question.answer_count or _as_int(paging.get("totals"))
     return question, answers, has_more
 
 

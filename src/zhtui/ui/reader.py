@@ -189,10 +189,12 @@ class ReaderScreen(Screen):
 
     def update_status(self) -> None:
         expanded = len(self.expanded)
+        loaded = len(self.answers)
+        total = self.question.answer_count
+        # 总数拿得到就显示「已加载 / 总数」，拿不到只显示已加载数
+        loaded_text = f"{loaded} / {total} 个回答" if total and total > loaded else f"{loaded} 个回答"
         tail = " · 还有更多回答" if self.has_more else ""
-        self.set_status(
-            f"{len(self.answers)} 个回答 · 已展开 {expanded} 个{tail}"
-        )
+        self.set_status(f"{loaded_text} · 已展开 {expanded} 个{tail}")
 
     def set_status(self, message: str, *, error: bool = False) -> None:
         style = "bold red" if error else "dim"

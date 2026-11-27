@@ -34,12 +34,14 @@ ANSWERS = [
 ]
 
 
-def run_reader(monkeypatch: pytest.MonkeyPatch, actions=None):
+def run_reader(monkeypatch: pytest.MonkeyPatch, actions=None, question: Question | None = None):
     from zhtui.app import ZhtuiApp
     from zhtui.ui.reader import ReaderScreen
 
+    payload = question or QUESTION
     monkeypatch.setattr(
-        "zhtui.ui.reader.fetch_answers", lambda client, qid, offset=0, limit=10: (QUESTION, ANSWERS, False)
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, offset=0, limit=10: (payload, ANSWERS, False),
     )
 
     async def go():
@@ -104,9 +106,46 @@ def test_space_expands_and_collapses(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_status_shows_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     async def check(app, pilot):
         status = app.screen.query_one("#reader-status").content.plain
-        assert "2 个回答" in status
+        # QUESTION.answer_count = 42，当前加载了 2 条
+        assert "2 / 42 个回答" in status
 
     run_reader(monkeypatch, check)
+
+
+def test_status_falls_back_to_loaded_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    """拿不到回答总数时，只显示已加载数，不要显示 0 或空。"""
+    empty_total = Question(qid="123", title="如何看待这件事？", answer_count=0)
+
+    async def check(app, pilot):
+        status = app.screen.query_one("#reader-status").content.plain
+        assert status.startswith("2 个回答")
+        assert "/" not in status.split("·")[0]
+
+    run_reader(monkeypatch, check, question=empty_total)
+
+
+def test_fetch_answers_reads_total_from_paging() -> None:
+    """paging.totals 才是回答总数（网页上「共 N 个回答」用的就是它）。"""
+    from zhtui.api.endpoints import fetch_answers
+
+    class FakeClient:
+        def get(self, url, params=None, headers=None):
+            return {
+                "data": [
+                    {
+                        "id": 7,
+                        "content": "<p>正文</p>",
+                        "author": {"name": "答主"},
+                        "question": {"title": "问题", "detail": "", "answer_count": 0},
+                    }
+                ],
+                "paging": {"is_end": False, "totals": 128},
+            }
+
+    question, answers, has_more = fetch_answers(FakeClient(), "123", limit=10)
+    assert question.answer_count == 128
+    assert has_more is True
+    assert answers[0].aid == "7"
 
 
 def test_expand_scrolls_item_to_top(monkeypatch: pytest.MonkeyPatch) -> None:
