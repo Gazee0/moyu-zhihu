@@ -136,51 +136,60 @@ def _as_int(value: Any) -> int:
         return 0
 
 
+COMMENT_HEADERS = {
+    "x-requested-with": "fetch",
+    "x-zse-93": "101_3_3.0",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
+}
+
+
 def fetch_comments(
     client: Client,
     aid: str,
     *,
-    offset: int = 0,
-    limit: int = 20,
-) -> tuple[list[Comment], bool]:
-    """回答的一级评论（v4 接口）。
+    limit: int = 10,
+    cursor: str | None = None,
+) -> tuple[list[Comment], str | None, int]:
+    """一级评论（v5 接口）。
 
-    为什么不用 v5：v5 字段更全（like_count、child_comment_count），但实测
-    只返回约一半评论（73 条的总数只给 37 条），完整性更重要。
-    v4 单页上限 20 条，也不支持排序参数，排序在前端做。
+    注意两点：
+    - `offset` 是游标（形如 `5_11625638253_0`），首页不能传 0，否则返回空数组；
+      后续页直接请求 `paging.next`。
+    - `counts.total_counts` 统计的是**根评论 + 回复**，不是根评论数。
+
+    返回 (评论, 下一页游标或 None, 总计数)。
     """
-    data = client.get(
-        f"{API_V4}/answers/{aid}/comments",
-        params={"limit": limit, "offset": offset},
-    )
-    rows = data.get("data") if isinstance(data, dict) else None
-    rows = rows if isinstance(rows, list) else []
-    comments = [c for c in (_comment_of(raw) for raw in rows if isinstance(raw, dict)) if c.cid]
-    paging = data.get("paging") if isinstance(data, dict) else None
-    has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
-    return comments, has_more
+    if cursor:
+        data = client.get(cursor, headers=COMMENT_HEADERS)
+    else:
+        data = client.get(
+            f"{API_V4}/comment_v5/answers/{aid}/root_comment",
+            params={"order_by": "score", "limit": limit},
+            headers=COMMENT_HEADERS,
+        )
+    return _parse_comment_page(data)
 
 
 def fetch_comments_bulk(
     client: Client,
     aid: str,
     *,
-    start: int = 0,
     pages: int = 10,
-) -> tuple[list[Comment], bool]:
-    """连拉多页（每页 20 条），供前端整体排序。"""
+) -> tuple[list[Comment], str | None, int]:
+    """把根评论全部拉下来（v5 每页 10 条），供前端按赞排序。"""
     comments: list[Comment] = []
-    offset = start
-    has_more = False
+    cursor: str | None = None
+    total = 0
     for _ in range(max(1, pages)):
-        batch, has_more = fetch_comments(client, aid, offset=offset, limit=20)
+        batch, cursor, total = fetch_comments(client, aid, cursor=cursor)
         if not batch:
             break
         comments.extend(batch)
-        offset += len(batch)
-        if not has_more:
+        if not cursor:
             break
-    return comments, has_more
+    return comments, cursor, total
 
 
 def fetch_child_comments(
@@ -188,24 +197,44 @@ def fetch_child_comments(
     cid: str,
     *,
     limit: int = 20,
-) -> tuple[list[Comment], bool]:
-    """某条评论的回复。"""
-    data = client.get(
-        f"{API_V4}/comments/{cid}/child_comments",
-        params={"limit": limit, "offset": 0},
-    )
+    cursor: str | None = None,
+) -> tuple[list[Comment], str | None, int]:
+    """某条评论的回复（v5）。返回 (回复, 下一页游标或 None, 总计数)。"""
+    if cursor:
+        data = client.get(cursor, headers=COMMENT_HEADERS)
+    else:
+        data = client.get(
+            f"{API_V4}/comment_v5/comment/{cid}/child_comment",
+            params={"order_by": "score", "limit": limit},
+            headers=COMMENT_HEADERS,
+        )
+    return _parse_comment_page(data)
+
+
+def _parse_comment_page(data: Any) -> tuple[list[Comment], str | None, int]:
     rows = data.get("data") if isinstance(data, dict) else None
     rows = rows if isinstance(rows, list) else []
-    replies = [c for c in (_comment_of(raw) for raw in rows if isinstance(raw, dict)) if c.cid]
+    comments = [c for c in (_comment_of(raw) for raw in rows if isinstance(raw, dict)) if c.cid]
     paging = data.get("paging") if isinstance(data, dict) else None
-    has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
-    return replies, has_more
+    cursor = None
+    if isinstance(paging, dict) and not paging.get("is_end"):
+        cursor = paging.get("next") or None
+    counts = data.get("counts") if isinstance(data, dict) else None
+    total = _as_int(counts.get("total_counts")) if isinstance(counts, dict) else 0
+    return comments, cursor, total
 
 
 def _comment_of(raw: dict[str, Any]) -> Comment:
     author = raw.get("author") if isinstance(raw.get("author"), dict) else {}
     member = author.get("member") if isinstance(author.get("member"), dict) else {}
     name = str(member.get("name") or author.get("name") or "匿名用户")
+
+    reply_to = ""
+    target = raw.get("reply_to_author")
+    if isinstance(target, dict):
+        target_member = target.get("member") if isinstance(target.get("member"), dict) else {}
+        reply_to = str(target_member.get("name") or target.get("name") or "")
+
     return Comment(
         cid=str(raw.get("id") or ""),
         author=name,
@@ -213,4 +242,6 @@ def _comment_of(raw: dict[str, Any]) -> Comment:
         votes=_as_int(raw.get("like_count")) or _as_int(raw.get("vote_count")),
         created=_as_int(raw.get("created_time")),
         child_count=_as_int(raw.get("child_comment_count")),
+        reply_to=reply_to,
+        reply_to_id=str(raw.get("reply_comment_id") or ""),
     )

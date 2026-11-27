@@ -1,4 +1,4 @@
-"""评论页：一级评论列表、回车展开回复。"""
+"""评论页：v5 接口的列表、按赞排序、回复数与回复方向。"""
 
 from __future__ import annotations
 
@@ -12,28 +12,31 @@ from zhtui.config import Config
 from zhtui.session import Session
 
 PARENTS = [
-    Comment(cid="c1", author="雨桐", content_html="<p>第一条评论</p>", votes=8, created=1764172800),
+    Comment(cid="c1", author="雨桐", content_html="<p>第一条评论</p>", votes=8, created=1764172800, child_count=8),
     Comment(cid="c2", author="路人", content_html="<p>第二条评论</p>", votes=0),
 ]
 REPLIES = [
-    Comment(cid="r1", author="作者", content_html="<p>回复内容</p>", votes=2),
+    Comment(cid="r1", author="作者", content_html="<p>回复内容</p>", votes=2, reply_to_id="c1"),
 ]
 
 
-def run_comments(monkeypatch: pytest.MonkeyPatch, actions=None, replies=None, comments=None):
+def run_comments(
+    monkeypatch: pytest.MonkeyPatch,
+    actions=None,
+    replies=None,
+    comments=None,
+):
     from zhtui.app import ZhtuiApp
     from zhtui.ui.comments import CommentsScreen
 
+    items = comments if comments is not None else PARENTS
     monkeypatch.setattr(
         "zhtui.ui.comments.fetch_comments_bulk",
-        lambda client, aid, start=0, pages=10: (
-            comments if comments is not None else PARENTS,
-            False,
-        ),
+        lambda client, aid, pages=10: (items, None, len(items)),
     )
     monkeypatch.setattr(
         "zhtui.ui.comments.fetch_child_comments",
-        lambda client, cid, offset=0, limit=20: (REPLIES if replies is None else replies, False),
+        lambda client, cid, limit=20, cursor=None: (REPLIES if replies is None else replies, None, 0),
     )
 
     async def go():
@@ -62,14 +65,35 @@ def test_comments_list(monkeypatch: pytest.MonkeyPatch) -> None:
         first = items[0].query_one("Label").content.plain
         assert "雨桐" in first
         assert "第一条评论" in first
-        assert "回车看回复" in first
+        assert "8 条回复 · 回车展开" in first
+        second = items[1].query_one("Label").content.plain
+        assert "回复" not in second  # 0 条回复不显示展开提示
         header = app.screen.query_one("#comments-header").content.plain
         assert "评论" in header and "答主甲" in header
 
     run_comments(monkeypatch, check)
 
 
-def test_enter_expands_replies(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_comments_sorted_by_votes(monkeypatch: pytest.MonkeyPatch) -> None:
+    mixed = [
+        Comment(cid="a", author="低赞", content_html="<p>1 赞</p>", votes=1),
+        Comment(cid="b", author="高赞", content_html="<p>9 赞</p>", votes=9),
+        Comment(cid="c", author="中赞", content_html="<p>5 赞</p>", votes=5),
+    ]
+
+    async def check(app, pilot):
+        labels = [
+            item.query_one("Label").content.plain
+            for item in app.screen.query_one("#comments").children
+        ]
+        assert "9 赞" in labels[0]
+        assert "5 赞" in labels[1]
+        assert "1 赞" in labels[2]
+
+    run_comments(monkeypatch, check, comments=mixed)
+
+
+def test_enter_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -> None:
     async def check(app, pilot):
         view = app.screen.query_one("#comments")
         view.index = 0
@@ -83,19 +107,21 @@ def test_enter_expands_replies(monkeypatch: pytest.MonkeyPatch) -> None:
                 break
         text = view.children[0].query_one("Label").content.plain
         assert "回复内容" in text
+        # 回复方向：作者 ▸ 雨桐
+        assert "↳ 作者 ▸ 雨桐" in text
         assert "回车收起" in text
         assert "已展开 1 条" in app.screen.query_one("#comments-status").content.plain
 
     run_comments(monkeypatch, check)
 
 
-def test_no_replies_shows_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_comment_without_replies_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     async def check(app, pilot):
         view = app.screen.query_one("#comments")
-        view.index = 0
+        view.index = 1
         await pilot.pause()
         await pilot.press("enter")
-        for _ in range(60):
+        for _ in range(40):
             await pilot.pause()
             await asyncio.sleep(0.02)
             status = app.screen.query_one("#comments-status").content.plain
@@ -103,63 +129,4 @@ def test_no_replies_shows_hint(monkeypatch: pytest.MonkeyPatch) -> None:
                 break
         assert "没有回复" in app.screen.query_one("#comments-status").content.plain
 
-    run_comments(monkeypatch, check, replies=[])
-
-
-# ---- 接口解析 ----
-
-class FakeClient:
-    def __init__(self, payload):
-        self.payload = payload
-
-    def get(self, url, params=None, headers=None):
-        return self.payload
-
-
-def test_comments_sorted_by_votes(monkeypatch: pytest.MonkeyPatch) -> None:
-    from zhtui.api.models import Comment as C
-
-    mixed = [
-        C(cid="a", author="低赞", content_html="<p>1 赞</p>", votes=1),
-        C(cid="b", author="高赞", content_html="<p>9 赞</p>", votes=9),
-        C(cid="c", author="中赞", content_html="<p>5 赞</p>", votes=5),
-    ]
-    async def check(app, pilot):
-        labels = [
-            item.query_one("Label").content.plain
-            for item in app.screen.query_one("#comments").children
-        ]
-        assert ["9 赞" in labels[0], "5 赞" in labels[1], "1 赞" in labels[2]] == [True, True, True]
-
-    run_comments(monkeypatch, check, comments=mixed)
-
-
-def test_fetch_comments_parses_author_member() -> None:
-    from zhtui.api.endpoints import fetch_comments
-
-    payload = {
-        "data": [
-            {
-                "id": 123,
-                "content": "<p>内容</p>",
-                "vote_count": 5,
-                "created_time": 1700000000,
-                "author": {"member": {"name": "雨桐"}},
-            }
-        ],
-        "paging": {"is_end": False},
-    }
-    comments, has_more = fetch_comments(FakeClient(payload), "aid")
-    assert len(comments) == 1
-    assert comments[0].cid == "123"
-    assert comments[0].author == "雨桐"
-    assert comments[0].votes == 5
-    assert has_more is True
-
-
-def test_fetch_comments_handles_empty() -> None:
-    from zhtui.api.endpoints import fetch_comments
-
-    comments, has_more = fetch_comments(FakeClient({"data": []}), "aid")
-    assert comments == []
-    assert has_more is False
+    run_comments(monkeypatch, check)

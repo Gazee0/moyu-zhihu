@@ -1,4 +1,10 @@
-"""评论页：回答的一级评论 + 回车展开回复。"""
+"""评论页：回答的一级评论（按爱心排序）+ 回车展开回复。
+
+数据全部走 v5 接口：
+- 根评论：`/comment_v5/answers/{aid}/root_comment`，带 like_count、child_comment_count
+- 回复：`/comment_v5/comment/{cid}/child_comment`，带 reply_comment_id（回复给谁）
+两者分页都用游标（`paging.next`）。
+"""
 
 from __future__ import annotations
 
@@ -18,7 +24,7 @@ from ..api.models import Comment
 from ..render import html as html_render
 from .textfit import clip_display_lines
 
-BULK_PAGES = 10        # 一次最多拉多少页（每页 20 条）
+BULK_PAGES = 10        # 一次最多拉 10 页（每页 10 条）
 CONTENT_MAX_LINES = 5
 REPLY_MAX_LINES = 2
 
@@ -41,8 +47,7 @@ class CommentsScreen(Screen):
         self.comments: list[Comment] = []
         self.replies: dict[str, list[Comment]] = {}
         self.expanded: set[str] = set()
-        self.has_more = True
-        self.next_offset = 0
+        self.cursor: str | None = None
         self.busy = False
 
     # ---- 布局 ----
@@ -56,29 +61,27 @@ class CommentsScreen(Screen):
 
     def on_mount(self) -> None:
         self.render_header()
-        self.load(0)
+        self.load()
 
     def render_header(self) -> None:
         width = max(20, self.size.width - 4)
         text = Text()
-        head = f"评论 · {self.author}" if self.author else "评论"
-        text.append(head, style="bold")
+        text.append(f"评论 · {self.author}" if self.author else "评论", style="bold")
         if self.title:
-            line = clip_display_lines(html_render.render(escape(self.title)), 1, width)
             text.append("  ")
-            text.append_text(line)
+            text.append_text(clip_display_lines(html_render.render(_escape(self.title)), 1, width))
         self.query_one("#comments-header", Static).update(text)
 
     # ---- 数据 ----
 
     @work(thread=True, group="comments")
-    def load(self, offset: int) -> None:
+    def load(self) -> None:
         self.busy = True
-        if offset == 0:
+        if not self.comments:
             self._post(self.set_status, "加载中…")
         try:
-            comments, has_more = fetch_comments_bulk(
-                self.app.api, self.aid, start=offset, pages=BULK_PAGES
+            comments, cursor, _total = fetch_comments_bulk(
+                self.app.api, self.aid, pages=BULK_PAGES
             )
         except AuthError:
             self._post(self.app.require_login)
@@ -89,36 +92,29 @@ class CommentsScreen(Screen):
         except ApiError as exc:
             self._post(self.fail, f"加载失败：{exc}")
             return
-        self._post(self.apply, comments, has_more, offset)
+        self._post(self.apply, comments, cursor)
 
-    def apply(self, comments: list[Comment], has_more: bool, offset: int) -> None:
+    def apply(self, comments: list[Comment], cursor: str | None) -> None:
         self.busy = False
-        self.has_more = has_more
-        keep = self.query_one("#comments", ListView).index or 0
-        if offset == 0:
-            self.comments = list(comments)
-            self.replies.clear()
-            self.expanded.clear()
-        else:
-            self.comments.extend(comments)
-        # 接口不支持按赞排序，这里自己排：爱心多的在前
+        self.cursor = cursor
+        self.comments = list(comments)
+        self.replies.clear()
+        self.expanded.clear()
+        # 接口按热度排，这里按爱心（点赞）从多到少再排一次
         self.comments.sort(key=lambda c: c.votes, reverse=True)
-        self.next_offset = len(self.comments)
-        self.fill(select=keep if offset else 0)
+        self.fill(select=0)
         if not self.comments:
             self.set_status("还没有评论")
-
-    # ---- 列表 ----
 
     def fill(self, select: int | None = None) -> None:
         view = self.query_one("#comments", ListView)
         keep = select if select is not None else (view.index or 0)
         width = max(20, self.size.width - 6)
         view.clear()
-        for index, comment in enumerate(self.comments):
+        for comment in self.comments:
             view.append(ListItem(Label(self._comment_text(comment, width))))
         if self.comments:
-            view.index = min(keep, len(self.comments) - 1)
+            view.index = min(max(0, keep), len(self.comments) - 1)
         self.update_status()
 
     def _comment_text(self, comment: Comment, width: int) -> Text:
@@ -139,11 +135,18 @@ class CommentsScreen(Screen):
 
         if comment.cid in self.expanded:
             text.append("\n")
-            for position, reply in enumerate(self.replies.get(comment.cid, [])):
+            names = {comment.cid: comment.author}
+            replies = self.replies.get(comment.cid, [])
+            for reply in replies:
+                names.setdefault(reply.cid, reply.author)
+            for position, reply in enumerate(replies):
                 if position:
                     text.append("\n")
                 text.append("    ↳ ", style="dim")
                 text.append(reply.author, style="bold")
+                target = names.get(reply.reply_to_id, "") or reply.reply_to
+                if target and target != reply.author:
+                    text.append(f" ▸ {target}", style="dim")
                 if reply.votes:
                     text.append(f"  ▲{reply.votes}", style="dim")
                 text.append("\n    ")
@@ -152,16 +155,14 @@ class CommentsScreen(Screen):
                     clip_display_lines(reply_body, REPLY_MAX_LINES, max(10, width - 4))
                 )
             text.append("\n回车收起", style="dim")
-        else:
-            text.append("\n回车看回复", style="dim")
+        elif comment.child_count > 0:
+            text.append(f"\n{comment.child_count} 条回复 · 回车展开", style="dim")
         text.append("\n")
         return text
 
     def update_status(self) -> None:
-        tail = " · 还有更多" if self.has_more else ""
-        self.set_status(
-            f"{len(self.comments)} 条评论（按赞排序） · 已展开 {len(self.expanded)} 条{tail}"
-        )
+        tail = " · 还有更多" if self.cursor else ""
+        self.set_status(f"{len(self.comments)} 条评论（按赞排序） · 已展开 {len(self.expanded)} 条{tail}")
 
     def set_status(self, message: str, *, error: bool = False) -> None:
         style = "bold red" if error else "dim"
@@ -176,7 +177,7 @@ class CommentsScreen(Screen):
     @work(thread=True, group="replies")
     def load_replies(self, cid: str, index: int) -> None:
         try:
-            replies, _ = fetch_child_comments(self.app.api, cid, limit=20)
+            replies, _cursor, _total = fetch_child_comments(self.app.api, cid, limit=20)
         except AuthError:
             self._post(self.app.require_login)
             return
@@ -207,17 +208,46 @@ class CommentsScreen(Screen):
             else:
                 self.expanded.add(comment.cid)
             self.fill(select=index)
-        else:
+        elif comment.child_count > 0:
             self.set_status("加载回复…")
             self.load_replies(comment.cid, index)
+        else:
+            self.set_status("这条评论没有回复")
 
     def action_reload(self) -> None:
-        self.load(0)
+        self.comments.clear()
+        self.load()
 
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
         index = event.list_view.index
-        if index is not None and index >= len(self.comments) - 1 and self.has_more and not self.busy:
-            self.load(self.next_offset)
+        if index is not None and index >= len(self.comments) - 1 and self.cursor and not self.busy:
+            self.busy = True
+            self.set_status("加载更多评论…")
+            self.load_more()
+
+    @work(thread=True, group="more")
+    def load_more(self) -> None:
+        cursor = self.cursor
+        if not cursor:
+            return
+        try:
+            from ..api.endpoints import fetch_comments
+
+            batch, next_cursor, _ = fetch_comments(self.app.api, self.aid, cursor=cursor)
+        except (AuthError, RiskBlocked, ApiError) as exc:
+            self._post(self.fail, f"加载更多失败：{exc}")
+            return
+        self._post(self.append_more, batch, next_cursor)
+
+    def append_more(self, batch: list[Comment], cursor: str | None) -> None:
+        self.busy = False
+        self.cursor = cursor
+        known = {c.cid for c in self.comments}
+        self.comments.extend([c for c in batch if c.cid not in known])
+        self.comments.sort(key=lambda c: c.votes, reverse=True)
+        self.fill()
+        if not batch:
+            self.set_status("没有更多评论了")
 
     def action_down(self) -> None:
         self.query_one("#comments", ListView).action_cursor_down()
@@ -236,7 +266,7 @@ class CommentsScreen(Screen):
             pass
 
 
-def escape(text: str) -> str:
+def _escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 

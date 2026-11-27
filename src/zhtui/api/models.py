@@ -167,4 +167,6 @@ class Comment:
     votes: int = 0
     created: int = 0
     child_count: int = 0
+    reply_to: str = ""          # 回复给谁（知乎"回复 @某某"）
+    reply_to_id: str = ""       # 被回复评论的 id（用来查对方昵称）
     children: list["Comment"] = field(default_factory=list)
