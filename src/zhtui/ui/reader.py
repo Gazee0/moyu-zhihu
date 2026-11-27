@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import math
 from datetime import datetime
 
-from rich.cells import cell_len
 from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
@@ -18,7 +16,8 @@ from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_answers
 from ..api.models import Answer, Question
 from ..render import html as html_render
-from .textfit import split_two_lines
+from .comments import CommentsScreen
+from .textfit import clip_display_lines, split_two_lines
 
 QUESTION_MAX_LINES = 2   # 问题描述最多显示几行（问题区要小）
 EXCERPT_CHARS = 80       # 收起时回答摘要字数
@@ -128,7 +127,7 @@ class ReaderScreen(Screen):
 
         if q.detail_html:
             detail = html_render.render(q.detail_html)
-            detail = _clip_lines(detail, QUESTION_MAX_LINES, width)
+            detail = clip_display_lines(detail, QUESTION_MAX_LINES, width)
             if detail.plain.strip():
                 text.append("\n")
                 text.append_text(detail)
@@ -225,7 +224,15 @@ class ReaderScreen(Screen):
             self.app.open_url(f"https://www.zhihu.com/question/{self.qid}")
 
     def action_comments(self) -> None:
-        self.set_status("评论页在 B6 接入")
+        view = self.query_one("#answers", ListView)
+        index = view.index or 0
+        if not (0 <= index < len(self.answers)):
+            self.set_status("还没有回答")
+            return
+        answer = self.answers[index]
+        self.app.push_screen(
+            CommentsScreen(answer.aid, self.question.title, answer.author.name)
+        )
 
     def action_down(self) -> None:
         self.query_one("#answers", ListView).action_cursor_down()
@@ -242,34 +249,6 @@ class ReaderScreen(Screen):
             self.app.call_from_thread(fn, *args)
         except RuntimeError:
             pass
-
-
-def _clip_lines(text: Text, max_lines: int, width: int) -> Text:
-    """把富文本裁到最多 max_lines 个**显示行**（会考虑自动换行），保留样式。"""
-    out = Text()
-    used = 0
-    truncated = False
-    for line in text.split("\n"):
-        span = max(1, math.ceil(cell_len(line.plain) / width)) if line.plain else 1
-        if used + span > max_lines:
-            remaining = max_lines - used
-            if remaining > 0:
-                budget = remaining * width - 1
-                part = Text()
-                part.append_text(line)
-                part.truncate(budget, overflow="ellipsis")
-                if out.plain:
-                    out.append("\n")
-                out.append_text(part)
-                truncated = True
-            break
-        if out.plain:
-            out.append("\n")
-        out.append_text(line)
-        used += span
-    if truncated and out.plain and not out.plain.rstrip().endswith("…"):
-        out.append("…", style="dim")
-    return out
 
 
 def _excerpt(html: str, limit: int = EXCERPT_CHARS) -> str:

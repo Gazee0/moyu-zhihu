@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .client import API_V4, BASE, ApiError, AuthError, Client, RiskBlocked
-from .models import Answer, Author, HotItem, Question
+from .models import Answer, Author, Comment, HotItem, Question
 
 HOT_RANK = f"{API_V4}/creators/rank/hot"
 HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
@@ -134,3 +134,57 @@ def _as_int(value: Any) -> int:
         return int(value)
     except (TypeError, ValueError):
         return 0
+
+
+def fetch_comments(
+    client: Client,
+    aid: str,
+    *,
+    offset: int = 0,
+    limit: int = 20,
+) -> tuple[list[Comment], bool]:
+    """回答的一级评论。返回 (评论列表, 是否还有更多)。"""
+    data = client.get(
+        f"{API_V4}/answers/{aid}/comments",
+        params={"limit": limit, "offset": offset},
+    )
+    rows = data.get("data") if isinstance(data, dict) else None
+    rows = rows if isinstance(rows, list) else []
+    comments = [_comment_of(raw) for raw in rows if isinstance(raw, dict)]
+    comments = [c for c in comments if c.cid]
+    paging = data.get("paging") if isinstance(data, dict) else None
+    has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
+    return comments, has_more
+
+
+def fetch_child_comments(
+    client: Client,
+    cid: str,
+    *,
+    offset: int = 0,
+    limit: int = 10,
+) -> tuple[list[Comment], bool]:
+    """某条评论的回复。"""
+    data = client.get(
+        f"{API_V4}/comments/{cid}/child_comments",
+        params={"limit": limit, "offset": offset},
+    )
+    rows = data.get("data") if isinstance(data, dict) else None
+    rows = rows if isinstance(rows, list) else []
+    replies = [c for c in (_comment_of(raw) for raw in rows if isinstance(raw, dict)) if c.cid]
+    paging = data.get("paging") if isinstance(data, dict) else None
+    has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
+    return replies, has_more
+
+
+def _comment_of(raw: dict[str, Any]) -> Comment:
+    author = raw.get("author") if isinstance(raw.get("author"), dict) else {}
+    member = author.get("member") if isinstance(author.get("member"), dict) else {}
+    name = str(member.get("name") or author.get("name") or "匿名用户")
+    return Comment(
+        cid=str(raw.get("id") or ""),
+        author=name,
+        content_html=str(raw.get("content") or ""),
+        votes=_as_int(raw.get("vote_count")),
+        created=_as_int(raw.get("created_time")),
+    )

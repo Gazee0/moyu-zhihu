@@ -95,6 +95,7 @@ def test_hover_previews_hovered_item(monkeypatch: pytest.MonkeyPatch) -> None:
                 await asyncio.sleep(0.02)
                 if app.screen.query_one("#list").children:
                     break
+            await asyncio.sleep(0.6)  # 等鼠标接管生效
             items = list(app.screen.query("#list ListItem"))
             await pilot.hover(items[1])
             await pilot.pause()

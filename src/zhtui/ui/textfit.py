@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import math
+
 from rich.cells import cell_len
+from rich.text import Text
 
 ELLIPSIS = "…"
 
@@ -63,3 +66,30 @@ def pad_to(text: str, width: int) -> str:
     """右侧补空格到指定显示宽度（不足则返回原样）。"""
     gap = width - cell_len(text)
     return text + " " * gap if gap > 0 else text
+
+
+def clip_display_lines(text: Text, max_lines: int, width: int) -> Text:
+    """把富文本裁到最多 max_lines 个**显示行**（考虑自动换行），保留样式。"""
+    out = Text()
+    used = 0
+    truncated = False
+    for line in text.split("\n"):
+        span = max(1, math.ceil(cell_len(line.plain) / max(1, width))) if line.plain else 1
+        if used + span > max_lines:
+            remaining = max_lines - used
+            if remaining > 0:
+                part = Text()
+                part.append_text(line)
+                part.truncate(remaining * width - 1, overflow="ellipsis")
+                if out.plain:
+                    out.append("\n")
+                out.append_text(part)
+                truncated = True
+            break
+        if out.plain:
+            out.append("\n")
+        out.append_text(line)
+        used += span
+    if truncated and out.plain and not out.plain.rstrip().endswith("…"):
+        out.append("…", style="dim")
+    return out

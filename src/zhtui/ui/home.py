@@ -50,6 +50,7 @@ class HomeScreen(Screen):
         self.busy = False
         self._preview_seq = 0
         self._image_timer = None
+        self._mouse_ready = False
         self._protocol = inline.detect()
         self._image_cls = _image_class(self._protocol)
 
@@ -74,6 +75,8 @@ class HomeScreen(Screen):
     def on_mount(self) -> None:
         self.show_identity()
         self.render_tabs()
+        # 启动瞬间终端可能送来一个合成的鼠标位置事件，等一下再接管
+        self.set_timer(0.5, lambda: setattr(self, "_mouse_ready", True))
         self.load_hot()
 
     # ---- 顶栏 / 标签 ----
@@ -297,6 +300,8 @@ class HomeScreen(Screen):
     # ---- 鼠标：悬浮预览 + 点击看图 ----
 
     def on_mouse_move(self, event: events.MouseMove) -> None:
+        if not self._mouse_ready:
+            return
         if self._over_image(event.widget):
             self.set_status("点击图片可在浏览器打开原图")
             return

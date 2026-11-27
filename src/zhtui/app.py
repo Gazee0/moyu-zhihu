@@ -161,6 +161,21 @@ class ZhtuiApp(App):
         background: $panel;
         color: $text-muted;
     }
+    #comments-page { height: 1fr; }
+    #comments-header {
+        height: auto;
+        padding: 0 1;
+        background: $surface;
+        border-bottom: solid $panel;
+    }
+    #comments { height: 1fr; }
+    #comments Label { width: 100%; }
+    #comments-status {
+        height: 1;
+        padding: 0 1;
+        background: $panel;
+        color: $text-muted;
+    }
     #login {
         height: 1fr;
         padding: 0 1;
