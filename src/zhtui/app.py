@@ -337,13 +337,50 @@ class ZhtuiApp(App):
         return self._api
 
     def require_login(self) -> None:
-        """登录失效：清掉本地登录态，回主屏（游客模式）。"""
+        """接口报 401：先复核一次再决定，别让一次风控/限流把登录态删了。
+
+        以前这里直接 clear_session()：任何一个接口返回 401（甚至只是知乎的
+        风控 403）都会删掉 session.json 并写下登出标记，下次启动就要重新登录。
+        """
+        session = self.session
+        if session is None or not session.cookies:
+            self.notify_once("还没登录，请先在设置里登录")
+            return
+        self._recheck_session()
+
+    @work(thread=True, group="auth-check", exclusive=True)
+    def _recheck_session(self) -> None:
+        session = self.session
+        if session is None:
+            return
+        client = Client(session.cookies)
+        try:
+            user = client.me()
+        except AuthError:
+            self.call_from_thread(self._drop_session, "登录已失效，请在设置里重新登录")
+            return
+        except ApiError as exc:
+            # 复核也失败（断网、被限流）：保守处理，登录态留着
+            self.call_from_thread(
+                self.notify_once, f"请求失败（{exc}），登录态已保留，稍后重试"
+            )
+            return
+        finally:
+            client.close()
+        # /me 通过说明 cookie 还有效，刚才那次只是某个接口的偶发失败
+        session.cookies = client.cookies or session.cookies
+        session.user = user or session.user
+        session.save()
+        self.call_from_thread(self.refresh_identity)
+        self.call_from_thread(self.notify_once, "刚才那次请求被限流，登录态仍然有效")
+
+    def _drop_session(self, message: str) -> None:
         clear_session()
         self.session = None
         self._api = None
         if not isinstance(self.screen, HomeScreen):
             self.switch_screen(HomeScreen())
-        self.notify_once("登录已失效，请在设置里重新登录")
+        self.notify_once(message)
 
     def on_logged_in(self, session: Session) -> None:
         """登录成功：换掉登录页，回主屏。"""
