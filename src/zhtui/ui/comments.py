@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from rich.text import Text
+from textual.color import Color
 from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -130,16 +131,34 @@ class CommentsScreen(Screen):
             view.index = min(max(0, keep), len(self.comments) - 1)
         self.update_status()
 
+    def _colors(self) -> tuple[str, str]:
+        """用户名的亮色 + 正文的灰色（都是 87% / 60% 的 foreground 叠在背景上）。"""
+        foreground = Color.parse(self.app.theme_variables.get("foreground") or "#e0e0e0")
+        background = self.app.screen.styles.background
+        if not isinstance(background, Color):
+            background = Color(21, 23, 28)
+
+        def mix(ratio: float) -> str:
+            mixed = Color(
+                round(foreground.r * ratio + background.r * (1 - ratio)),
+                round(foreground.g * ratio + background.g * (1 - ratio)),
+                round(foreground.b * ratio + background.b * (1 - ratio)),
+            )
+            return f"#{mixed.r:02x}{mixed.g:02x}{mixed.b:02x}"
+
+        return mix(1.0), mix(0.55)
+
     def _comment_text(self, comment: Comment, width: int) -> Text:
         expanded = comment.cid in self.expanded
+        strong, muted = self._colors()
         text = Text()
         # 有回复的评论前面加折叠三角；没有回复的留出等宽空格保持对齐
         if comment.child_count > 0 or expanded:
-            text.append("▾ " if expanded else "▸ ", style="dim")
+            text.append("▾ " if expanded else "▸ ", style=muted)
         else:
             text.append("  ")
         text.append_text(avatar(comment.author))
-        text.append(comment.author, style="bold")
+        text.append(comment.author, style=f"bold {strong}")
         meta = []
         if comment.votes:
             meta.append(f"▲{comment.votes}")
@@ -149,11 +168,14 @@ class CommentsScreen(Screen):
         if comment.child_count > 0:
             meta.append(f"{comment.child_count} 条回复")
         if meta:
-            text.append("  " + " · ".join(meta), style="dim")
+            text.append("  " + " · ".join(meta), style=muted)
         text.append("\n")
 
         body = html_render.render(comment.content_html)
+        start = len(text)
         text.append_text(clip_display_lines(body, CONTENT_MAX_LINES, width))
+        # 正文不抢眼：只有用户名是高亮的
+        text.stylize(muted, start, len(text))
 
         if comment.cid in self.expanded:
             replies = self.replies.get(comment.cid, [])
@@ -162,24 +184,26 @@ class CommentsScreen(Screen):
                 names.setdefault(reply.cid, reply.author)
             for reply in replies:
                 text.append("\n\n")           # 回复之间留白，别糊成一团
-                text.append("    ↳ ", style="dim")
+                text.append("    ↳ ", style=muted)
                 text.append_text(avatar(reply.author))
-                text.append(reply.author, style="bold")
+                text.append(reply.author, style=f"bold {strong}")
                 # 直接回楼主是默认行为，不重复写「▸ 楼主」；回复其他人时才标出
                 target = names.get(reply.reply_to_id, "") or reply.reply_to
                 if target and target != reply.author and reply.reply_to_id != comment.cid:
-                    text.append(f" ▸ {target}", style="dim")
+                    text.append(f" ▸ {target}", style=muted)
                 if reply.votes:
-                    text.append(f"  ▲{reply.votes}", style="dim")
+                    text.append(f"  ▲{reply.votes}", style=muted)
                 text.append("\n      ", style="")
                 reply_body = html_render.render(reply.content_html)
+                start = len(text)
                 text.append_text(
                     clip_display_lines(reply_body, REPLY_MAX_LINES, max(10, width - 8))
                 )
+                text.stylize(muted, start, len(text))
             remaining = comment.child_count - len(replies)
             if remaining > 0:
                 more = " · m 加载" if self.reply_cursor.get(comment.cid) else ""
-                text.append(f"\n\n    还有 {remaining} 条回复{more}", style="dim")
+                text.append(f"\n\n    还有 {remaining} 条回复{more}", style=muted)
         text.append("\n")
         return text
 

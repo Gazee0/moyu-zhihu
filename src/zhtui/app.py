@@ -200,7 +200,6 @@ class ZhtuiApp(App):
     }
     #comments ListItem.-highlight Label {
         background: transparent;
-        color: $foreground;
     }
     #comments-status {
         height: 1;
