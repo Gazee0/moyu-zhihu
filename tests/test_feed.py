@@ -559,3 +559,68 @@ def test_enter_on_feed_card_pins_that_answer(monkeypatch: pytest.MonkeyPatch) ->
     assert focus.aid == "4242"
     assert focus.votes == 12 and focus.comments == 3
     assert "卡片里的正文" in focus.content_html
+
+def test_first_load_and_refresh_fetch_two_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """首屏和刷新一次拉两页；续页仍然只拉一页。"""
+    from zhtui.app import ZhtuiApp
+
+    calls: list[str | None] = []
+
+    def make(start: int, next_url: str | None):
+        items = [
+            FeedItem.from_raw(
+                {
+                    "target": {
+                        "type": "answer",
+                        "id": start + i,
+                        "excerpt": "摘要",
+                        "content": "<p>正文</p>",
+                        "author": {"name": f"作者{start + i}"},
+                        "question": {"id": start + i, "title": f"问题{start + i}"},
+                    }
+                }
+            )
+            for i in range(6)
+        ]
+        return items, next_url
+
+    def fetch(client, next_url=None, limit=10):
+        calls.append(next_url)
+        if next_url is None:
+            return make(1, "https://x/page2")
+        if next_url == "https://x/page2":
+            return make(7, "https://x/page3")
+        return make(13, None)
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr("zhtui.ui.home.fetch_recommend", fetch)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            view = app.screen.query_one("#list-feed")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 12:
+                    break
+            await pilot.pause()
+
+            assert len(view.children) == 12, "首屏应一次拉两页"
+            assert calls == [None, "https://x/page2"]
+
+            # 走到最后一条，触发续页（这次只该拉一页）
+            view.index = len(view.children) - 1
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 18:
+                    break
+            await pilot.pause()
+            assert len(view.children) == 18
+            assert calls[-1] == "https://x/page3"
+            assert len(calls) == 3, f"续页只该请求一页，实际 {calls}"
+
+        return app
+
+    asyncio.run(go())

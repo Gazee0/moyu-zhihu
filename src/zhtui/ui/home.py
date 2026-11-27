@@ -24,6 +24,8 @@ from .avatar import avatar
 from .reader import ReaderScreen
 from .textfit import clip_display_lines, split_two_lines
 
+FEED_INITIAL_PAGES = 2   # 首屏/刷新一次拉两页：一页只有 6 条，铺不满窗口
+
 THUMB_WIDTH = 32      # 缩略图最大列数
 THUMB_MAX_ROWS = 9    # 缩略图最大行数
 
@@ -170,7 +172,7 @@ class HomeScreen(Screen):
         self.set_timer(0.5, lambda: setattr(self, "_mouse_ready", True))
         if self.app.session:
             self.add_class("feed-mode")
-            self.load_feed()
+            self.load_feed(pages=FEED_INITIAL_PAGES)
         else:
             self.show_guest()
 
@@ -258,25 +260,38 @@ class HomeScreen(Screen):
     # ---- 数据：推荐 ----
 
     @work(thread=True, group="feed")
-    def load_feed(self, next_url: str | None = None) -> None:
+    def load_feed(self, next_url: str | None = None, pages: int = 1) -> None:
+        """拉推荐。pages>1 用于首屏/刷新：一次把两页拼起来，别让 6 条铺不满窗口。"""
         self.busy = True
+        self._post(self.set_status, "加载中…")
         if not self.feed_rows:
-            self._post(self.set_status, "加载中…")
             self._post(self.show_message, Text("加载中…", style="dim"))
-        else:
-            self._post(self.set_status, "加载中…")
+
+        collected: list[FeedItem] = []
+        cursor = next_url
         try:
-            items, nxt = fetch_recommend(self.app.api, next_url=next_url, limit=10)
+            for _ in range(max(1, pages)):
+                items, cursor = fetch_recommend(self.app.api, next_url=cursor, limit=10)
+                collected.extend(items)
+                if not cursor:
+                    break
         except AuthError:
             self._post(self.app.require_login)
             return
         except RiskBlocked as exc:
-            self._post(self.fail, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
-            return
+            if not collected:
+                self._post(self.fail, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
+                return
         except ApiError as exc:
-            self._post(self.fail, f"加载失败：{exc}", "按 r 重试")
-            return
-        self._post(self.apply_feed, [row_from_feed(i) for i in items], nxt, next_url is not None)
+            if not collected:
+                self._post(self.fail, f"加载失败：{exc}", "按 r 重试")
+                return
+        self._post(
+            self.apply_feed,
+            [row_from_feed(item) for item in collected],
+            cursor,
+            next_url is not None,
+        )
 
     def apply_feed(self, rows: list[Row], next_url: str | None, append: bool) -> None:
         self.busy = False
@@ -728,7 +743,7 @@ class HomeScreen(Screen):
             self.feed_rows = []
             self.feed_keys = set()
             self.feed_next = None
-            self.load_feed()
+            self.load_feed(pages=FEED_INITIAL_PAGES)
 
     def action_tab_hot(self) -> None:
         if not self.app.session:
@@ -754,7 +769,7 @@ class HomeScreen(Screen):
         if self.feed_rows:
             self.call_after_refresh(self._show_mode, "feed")
         else:
-            self.load_feed()
+            self.load_feed(pages=FEED_INITIAL_PAGES)
 
     def _show_mode(self, mode: str) -> None:
         self.fill_rows(mode, select=self.selection[mode])
