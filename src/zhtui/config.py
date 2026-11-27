@@ -19,7 +19,7 @@ IMAGE_MODES = ("none", "thumb")
 PAGE_SIZES = (10, 20, 30)
 
 DEFAULT_THEME = "dark"
-DEFAULT_IMAGE_MODE = "none"
+DEFAULT_IMAGE_MODE = "thumb"
 DEFAULT_PAGE_SIZE = 20
 
 

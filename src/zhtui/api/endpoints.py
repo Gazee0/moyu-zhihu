@@ -10,6 +10,16 @@ from .models import HotItem
 HOT_RANK = f"{API_V4}/creators/rank/hot"
 HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
 
+# 带这些头才会返回 title_area / excerpt_area / image_area 等区块
+HOT_HEADERS = {
+    "referer": f"{BASE}/hot",
+    "x-requested-with": "fetch",
+    "x-api-version": "3.0.76",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
+}
+
 
 def fetch_hot(client: Client, limit: int = 50) -> list[HotItem]:
     """热榜（与 zhihu.com/hot 网页一致的全站榜单）。
@@ -19,7 +29,9 @@ def fetch_hot(client: Client, limit: int = 50) -> list[HotItem]:
     登录失效与风控要原样抛出，不能当成"接口坏了"去走备用。
     """
     try:
-        data = client.get(HOT_BILLBOARD, params={"limit": limit, "desktop": "true"})
+        data = client.get(
+            HOT_BILLBOARD, params={"limit": limit, "desktop": "true"}, headers=HOT_HEADERS
+        )
         items = _collect(data, HotItem.from_billboard)
         if items:
             return items

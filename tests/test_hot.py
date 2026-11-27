@@ -16,7 +16,7 @@ class FakeClient:
         self.responses = list(responses)
         self.calls: list[tuple[str, dict | None]] = []
 
-    def get(self, url: str, params: dict | None = None):
+    def get(self, url: str, params: dict | None = None, headers: dict | None = None):
         self.calls.append((url, params))
         if not self.responses:
             raise AssertionError("多余请求")
@@ -50,7 +50,9 @@ BILLBOARD_PAYLOAD = {
                 "title": "榜单问题",
                 "answer_count": 1200,
                 "follower_count": 3400,
-                "excerpt": "",
+                "excerpt_area": {"text": "这是摘要正文"},
+                "image_area": {"url": "https://pic1.zhimg.com/v2-abc_720w.webp"},
+                "metrics_area": {"text": "910 万热度"},
             },
         },
         {"detail_text": "", "target": {"id": 444, "excerpt": "只有摘要"}},
@@ -82,13 +84,23 @@ def test_from_rank_rejects_incomplete() -> None:
     assert HotItem.from_rank({"question": {"id": 1}}) is None  # 没标题
 
 
-def test_from_billboard_uses_detail_text() -> None:
+def test_from_billboard_reads_areas() -> None:
     item = HotItem.from_billboard(BILLBOARD_PAYLOAD["data"][0])
     assert item is not None
     assert item.qid == "333"
     assert item.heat == "910 万热度"
     assert item.answers == 1200
     assert item.followers == 3400
+    assert item.excerpt == "这是摘要正文"
+    assert item.image_url.endswith("_720w.webp")
+
+
+def test_from_billboard_without_areas() -> None:
+    item = HotItem.from_billboard({"target": {"id": 1, "title": "标题", "excerpt": "兜底摘要"}})
+    assert item is not None
+    assert item.title == "标题"
+    assert item.excerpt == "兜底摘要"
+    assert item.image_url == ""
 
 
 def test_fetch_hot_uses_billboard_first() -> None:
@@ -130,3 +142,50 @@ def test_fetch_hot_handles_empty_payload() -> None:
 def test_fetch_hot_ignores_non_dict_rows() -> None:
     client = FakeClient({"data": ["x", None, 3]}, {"data": []})
     assert fetch_hot(client) == []
+
+
+RICH_BILLBOARD = {
+    "data": [
+        {
+            "card_id": "Q_2109172404547228699",
+            "feed_specific": {"answer_count": 143},
+            "target": {
+                "title_area": {"text": "区块形态的标题"},
+                "excerpt_area": {"text": "区块形态的摘要正文，可能比较长。"},
+                "image_area": {"url": "https://pic1.zhimg.com/v2-abc_720w.webp"},
+                "metrics_area": {"text": "707 万热度"},
+                "link": {"url": "https://www.zhihu.com/question/2109172404547228699"},
+            },
+        }
+    ]
+}
+
+
+def test_from_billboard_rich_shape() -> None:
+    """网页版请求头下 target 只有 *_area 与 link，没有 id/title。"""
+    item = HotItem.from_billboard(RICH_BILLBOARD["data"][0])
+    assert item is not None
+    assert item.qid == "2109172404547228699"  # 从 card_id 取
+    assert item.title == "区块形态的标题"
+    assert item.excerpt.startswith("区块形态的摘要")
+    assert item.image_url.endswith("_720w.webp")
+    assert item.heat == "707 万热度"
+    assert item.answers == 143  # 从 feed_specific 取
+
+
+def test_qid_falls_back_to_link() -> None:
+    raw = {
+        "target": {
+            "title_area": {"text": "标题"},
+            "link": {"url": "https://www.zhihu.com/question/999888"},
+        }
+    }
+    item = HotItem.from_billboard(raw)
+    assert item is not None and item.qid == "999888"
+
+
+def test_fetch_hot_parses_rich_billboard() -> None:
+    client = FakeClient(RICH_BILLBOARD)
+    items = fetch_hot(client)
+    assert len(items) == 1
+    assert items[0].excerpt

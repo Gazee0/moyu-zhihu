@@ -49,6 +49,7 @@ class HotItem:
     answers: int = 0
     followers: int = 0
     excerpt: str = ""
+    image_url: str = ""
 
     @classmethod
     def from_rank(cls, raw: dict[str, Any]) -> "HotItem | None":
@@ -71,24 +72,60 @@ class HotItem:
 
     @classmethod
     def from_billboard(cls, raw: dict[str, Any]) -> "HotItem | None":
-        """`/api/v3/feed/topstory/hot-lists/total` 的形态：target。"""
+        """`/api/v3/feed/topstory/hot-lists/total` 的条目。
+
+        有两种形态：
+        - **区块形态**（带 `x-api-version` 等网页头时）：target 里只有
+          title_area / excerpt_area / image_area / metrics_area / link，
+          id 在 row.card_id（`Q_123`），回答数在 row.feed_specific；
+        - **基础形态**：target 上直接带 id / title / answer_count。
+        两者都归一到这里。
+        """
         target = raw.get("target")
         if not isinstance(target, dict):
             return None
-        pv = 0
-        detail = _text(raw.get("detail_text"))
-        author = target.get("author") if isinstance(target.get("author"), dict) else {}
-        item = cls(
-            qid=str(target.get("id") or ""),
-            title=_text(target.get("title")) or _text(target.get("excerpt")),
-            heat=detail,
-            pv=pv,
-            answers=_int(target.get("answer_count")),
-            followers=_int(target.get("follower_count")),
-            excerpt=_text(target.get("excerpt")),
+
+        def area(name: str) -> dict[str, Any]:
+            block = target.get(name)
+            return block if isinstance(block, dict) else {}
+
+        feed = raw.get("feed_specific") if isinstance(raw.get("feed_specific"), dict) else {}
+        title = (
+            _text(area("title_area").get("text"))
+            or _text(target.get("title"))
+            or _text(target.get("excerpt"))
         )
-        _ = author
+        excerpt = _text(area("excerpt_area").get("text")) or _text(target.get("excerpt"))
+        heat = _text(area("metrics_area").get("text")) or _text(raw.get("detail_text"))
+
+        item = cls(
+            qid=_qid_of(raw, target),
+            title=title,
+            heat=heat,
+            answers=_int(target.get("answer_count")) or _int(feed.get("answer_count")),
+            followers=_int(target.get("follower_count")),
+            excerpt=excerpt,
+            image_url=_text(area("image_area").get("url")),
+        )
         return item if item.qid and item.title else None
+
+
+def _qid_of(raw: dict[str, Any], target: dict[str, Any]) -> str:
+    """问题 id 可能在 card_id（Q_123）、target.id 或 target.link.url 里。"""
+    card = _text(raw.get("card_id"))
+    if card.startswith("Q_"):
+        return card[2:]
+    direct = target.get("id")
+    if direct not in (None, ""):
+        return str(direct)
+    link = target.get("link")
+    if isinstance(link, dict):
+        url = _text(link.get("url"))
+        if "/question/" in url:
+            tail = url.split("/question/", 1)[1].split("?")[0].strip("/")
+            if tail:
+                return tail
+    return ""
 
 
 @dataclass(slots=True)

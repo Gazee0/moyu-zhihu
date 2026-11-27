@@ -19,6 +19,7 @@ from textual.widgets import Footer, Label, ListItem, ListView, Static
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_hot
 from ..api.models import HotItem, format_count
+from ..render import images
 from .textfit import split_two_lines
 
 
@@ -41,6 +42,11 @@ class HomeScreen(Screen):
         self.items: list[HotItem] = []
         self.mode = "hot"
         self.busy = False
+        self._preview_seq = 0
+        self._head = Text()
+        self._tail = Text()
+        self._thumb: Text | None = None
+        self._thumb_timer = None
 
     # ---- 布局 ----
 
@@ -161,8 +167,13 @@ class HomeScreen(Screen):
         if not (0 <= index < len(self.items)):
             return
         item = self.items[index]
-        text = Text()
-        text.append(item.title + "\n\n", style="bold")
+        self._preview_seq += 1
+        seq = self._preview_seq
+        self._thumb = None
+
+        head = Text()
+        head.append(item.title + "\n\n", style="bold")
+
         meta = []
         if item.heat:
             meta.append(item.heat)
@@ -171,16 +182,57 @@ class HomeScreen(Screen):
         if item.followers:
             meta.append(f"{format_count(item.followers)} 关注")
         if meta:
-            text.append(" · ".join(meta) + "\n\n", style="dim")
-        text.append("Enter 查看回答\n", style="dim")
+            head.append(" · ".join(meta) + "\n\n", style="dim")
+
+        excerpt = " ".join(item.excerpt.split())  # 摘要里可能带换行，先压平
+        if excerpt:
+            if len(excerpt) > 90:
+                excerpt = excerpt[:90].rstrip() + "…"
+            head.append(excerpt + "\n\n", style="dim")
+
+        tail = Text()
+        tail.append("Enter 查看回答\n", style="dim")
         url = f"zhihu.com/question/{item.qid}"
         budget = max(12, self.query_one("#preview").size.width - 3)
         if cell_len(url) > budget:
             cut = Text(url)
             cut.truncate(budget, overflow="ellipsis")
             url = cut.plain
-        text.append(url, style="dim italic")
-        self.query_one("#preview-body", Static).update(text)
+        tail.append(url, style="dim italic")
+
+        self._head, self._tail = head, tail
+        self._render_preview()
+
+        # 图片单独异步加载，选中 0.25 秒后还没换走才去下载
+        if item.image_url and self.app.config.image_mode == "thumb":
+            width = max(16, self.query_one("#preview").size.width - 3)
+            if self._thumb_timer is not None:
+                self._thumb_timer.stop()
+            self._thumb_timer = self.set_timer(
+                0.25, lambda: self.load_thumb(item.image_url, seq, width)
+            )
+
+    def _render_preview(self) -> None:
+        body = Text()
+        body.append_text(self._head)
+        if self._thumb is not None:
+            body.append("\n")
+            body.append_text(self._thumb)
+            body.append("\n\n")
+        body.append_text(self._tail)
+        self.query_one("#preview-body", Static).update(body)
+
+    @work(thread=True, group="thumb")
+    def load_thumb(self, url: str, seq: int, width: int) -> None:
+        art = images.to_text(url, width, max_rows=10)
+        if art is not None:
+            self._post(self.apply_thumb, art, seq)
+
+    def apply_thumb(self, art: Text, seq: int) -> None:
+        if seq != self._preview_seq:
+            return  # 已经切到别的条目了
+        self._thumb = art
+        self._render_preview()
 
     def show_message(self, message: Text) -> None:
         self.query_one("#preview-body", Static).update(message)

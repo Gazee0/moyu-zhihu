@@ -151,8 +151,13 @@ class Client:
             message = _error_message(payload) or f"接口返回 {resp.status_code}"
             raise ApiError(message, status=resp.status_code)
 
-    def get(self, url: str, params: dict[str, Any] | None = None) -> Any:
-        return self.request("GET", url, params=params)
+    def get(
+        self,
+        url: str,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
+        return self.request("GET", url, params=params, headers=headers)
 
     def post(self, url: str, json_body: dict[str, Any] | None = None) -> Any:
         return self.request("POST", url, json_body=json_body)

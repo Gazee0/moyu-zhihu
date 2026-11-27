@@ -88,7 +88,7 @@ class ZhtuiApp(App):
     * {
         scrollbar-size-vertical: 1;
         scrollbar-size-horizontal: 1;
-        scrollbar-color: $primary;
+        scrollbar-color: $secondary;
         scrollbar-color-hover: $accent;
         scrollbar-color-active: $accent;
         scrollbar-background: $surface;
