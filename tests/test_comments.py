@@ -67,7 +67,7 @@ def test_comments_list(monkeypatch: pytest.MonkeyPatch) -> None:
         first = items[0].query_one("Label").content.plain
         assert "雨桐" in first
         assert "第一条评论" in first
-        assert "8 条回复 · 回车展开" in first
+        assert "8 条回复" in first.split("\n")[0]
         second = items[1].query_one("Label").content.plain
         assert "回复" not in second  # 0 条回复不显示展开提示
         header = app.screen.query_one("#comments-header").content.plain
@@ -114,7 +114,7 @@ def test_enter_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -
         assert "▸ 雨桐" not in text
         # 回复其他人才标出「▸ 被回复人」
         assert "▸ 作者" in text
-        assert "回车收起" in text
+        assert "回车收起" not in text
         assert "已展开 1 条" in app.screen.query_one("#comments-status").content.plain
 
     run_comments(monkeypatch, check)

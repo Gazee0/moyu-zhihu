@@ -33,7 +33,7 @@ REPLY_MAX_LINES = 2
 class CommentsScreen(Screen):
     BINDINGS = [
         ("escape,b", "app.pop_screen", "返回"),
-        Binding("enter", "toggle", "展开回复", priority=True),
+        Binding("enter", "toggle", "展开/收起", priority=True),
         Binding("space", "toggle", "展开", priority=True, show=False),
         ("r", "reload", "刷新"),
         ("m", "more", "更多回复"),
@@ -133,6 +133,8 @@ class CommentsScreen(Screen):
         when = _fmt_time(comment.created)
         if when:
             meta.append(when)
+        if comment.child_count > 0:
+            meta.append(f"{comment.child_count} 条回复")
         if meta:
             text.append("  " + " · ".join(meta), style="dim")
         text.append("\n")
@@ -165,9 +167,6 @@ class CommentsScreen(Screen):
             if remaining > 0:
                 more = " · m 加载" if self.reply_cursor.get(comment.cid) else ""
                 text.append(f"\n\n    还有 {remaining} 条回复{more}", style="dim")
-            text.append("\n回车收起", style="dim")
-        elif comment.child_count > 0:
-            text.append(f"\n{comment.child_count} 条回复 · 回车展开", style="dim")
         text.append("\n")
         return text
 
