@@ -19,7 +19,8 @@ def test_mounts_as_guest_and_quits() -> None:
         app = ZhtuiApp(config=Config(theme="light"), session=None)
         async with app.run_test() as pilot:
             await pilot.pause()
-            assert isinstance(app.screen, LoginScreen)
+            assert isinstance(app.screen, HomeScreen)
+            assert "未登录" in app.screen.query_one("#who").content.plain
             assert app.theme == "light"
             await pilot.press("q")
 
@@ -36,7 +37,7 @@ def test_help_modal_opens_and_closes() -> None:
             assert isinstance(app.screen, HelpScreen)
             await pilot.press("escape")
             await pilot.pause()
-            assert isinstance(app.screen, LoginScreen)
+            assert isinstance(app.screen, HomeScreen)
 
     asyncio.run(run())
 

@@ -97,15 +97,15 @@ class HomeScreen(Screen):
     BINDINGS = [
         ("q", "app.quit", "退出"),
         ("question_mark", "app.help", "帮助"),
-        ("1", "tab_feed", "推荐"),
-        ("2", "tab_hot", "热榜"),
+        Binding("1", "tab_feed", "推荐", show=False),
+        Binding("2", "tab_hot", "热榜", show=False),
         ("r", "reload", "刷新"),
         ("space", "toggle", "展开/收起"),
         Binding("m", "open_image", "图片", show=False),
         ("enter", "open", "打开"),
         ("s", "app.settings", "设置"),
-        ("m", "app.boss", "老板键"),
-        ("o", "open_image", "图片"),
+        Binding("m", "app.boss", "老板键", show=False),
+        Binding("o", "open_image", "图片", show=False),
         Binding("j", "down", "下移", show=False),
         Binding("k", "up", "上移", show=False),
     ]
@@ -133,10 +133,10 @@ class HomeScreen(Screen):
     # ---- 布局 ----
 
     def compose(self) -> ComposeResult:
-        with Horizontal(id="topbar"):
-            yield Static(Text("知乎 · 摸鱼", style="bold"), id="brand")
+        with Horizontal(id="tabbar"):
+            yield Static(id="tabs")
             yield Static("未登录", id="who")
-        yield Static(id="tabs")
+        yield Static("", classes="gap")
         with Horizontal(id="main"):
             yield ListView(id="list")
             with Vertical(id="preview"):
@@ -145,16 +145,20 @@ class HomeScreen(Screen):
                 if self._image_cls is not None:
                     yield self._image_cls(id="preview-image")
                     yield Static("▸ 点击查看原图", id="image-hint")
+        yield Static("", classes="gap")
         yield Static(id="statusbar")
         yield Footer()
 
     def on_mount(self) -> None:
         self.show_identity()
-        self.add_class("feed-mode")
         self.render_tabs()
         # 启动瞬间终端可能送来一个合成的鼠标位置事件，等一下再接管
         self.set_timer(0.5, lambda: setattr(self, "_mouse_ready", True))
-        self.load_feed()
+        if self.app.session:
+            self.add_class("feed-mode")
+            self.load_feed()
+        else:
+            self.show_guest()
 
     # ---- 顶栏 / 标签 ----
 
@@ -162,6 +166,19 @@ class HomeScreen(Screen):
         session = self.app.session
         who = self.query_one("#who", Static)
         who.update(Text(f"● {session.name}", style="dim") if session else Text("未登录", style="dim"))
+
+    def show_guest(self) -> None:
+        """未登录时的主屏：不请求接口，引导去设置里登录。"""
+        self.remove_class("feed-mode")
+        self.query_one("#list", ListView).clear()
+        self.hide_image()
+        body = Text()
+        body.append("未登录\n\n", style=f"bold {palette.title(self.app)}")
+        body.append("按 s 打开设置 → 登录：\n", style=palette.body(self.app))
+        body.append("  b 从浏览器读取 Cookie\n", style=palette.body(self.app))
+        body.append("  c 粘贴 Cookie\n", style=palette.body(self.app))
+        self.query_one("#preview-body", Static).update(body)
+        self.set_status("未登录 · 按 s 登录")
 
     def render_tabs(self) -> None:
         tabs = Text()
@@ -562,6 +579,9 @@ class HomeScreen(Screen):
         self.action_open()
 
     def action_open(self) -> None:
+        if not self.app.session:
+            self.set_status("未登录 · 按 s 打开设置登录")
+            return
         lv = self.query_one("#list", ListView)
         index = lv.index or 0
         if not (0 <= index < len(self.rows)):
@@ -597,6 +617,9 @@ class HomeScreen(Screen):
         item.refresh(layout=True)
 
     def action_reload(self) -> None:
+        if not self.app.session:
+            self.show_guest()
+            return
         if self.mode == "hot":
             self.load_hot()
         else:
@@ -606,6 +629,9 @@ class HomeScreen(Screen):
             self.load_feed()
 
     def action_tab_hot(self) -> None:
+        if not self.app.session:
+            self.show_guest()
+            return
         self.mode = "hot"
         self.remove_class("feed-mode")
         self.render_tabs()
@@ -617,6 +643,9 @@ class HomeScreen(Screen):
             self.load_hot()
 
     def action_tab_feed(self) -> None:
+        if not self.app.session:
+            self.show_guest()
+            return
         self.mode = "feed"
         self.add_class("feed-mode")
         self.hide_image()

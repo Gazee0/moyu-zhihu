@@ -9,7 +9,6 @@ from textual.containers import Vertical
 from textual.screen import Screen
 from textual.widgets import Footer, Label, ListItem, ListView, Static
 
-from ..session import clear_session
 from . import palette
 from .login import LoginScreen
 
@@ -111,10 +110,7 @@ class SettingsScreen(Screen):
         if not self.app.session:
             self.set_status("当前未登录")
             return
-        clear_session()
-        self.app.session = None
-        self.app._api = None
-        self.app.switch_screen(LoginScreen())
+        self.app.logout()
 
     def action_down(self) -> None:
         self.query_one("#settings", ListView).action_cursor_down()

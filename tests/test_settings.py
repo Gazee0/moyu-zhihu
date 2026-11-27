@@ -97,10 +97,13 @@ def test_logout_clears_session(monkeypatch: pytest.MonkeyPatch) -> None:
         for _ in range(40):
             await pilot.pause()
             await asyncio.sleep(0.02)
-            if isinstance(app.screen, LoginScreen):
+            if not isinstance(app.screen, SettingsScreen):
                 break
         assert app.session is None
-        assert isinstance(app.screen, LoginScreen)
+        from zhtui.ui.home import HomeScreen
+
+        assert isinstance(app.screen, HomeScreen)
+        assert "未登录" in app.screen.query_one("#who").content.plain
 
     run_home(monkeypatch, check)
 

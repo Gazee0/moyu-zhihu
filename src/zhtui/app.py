@@ -97,19 +97,14 @@ class ZhtuiApp(App):
         scrollbar-color-active: $accent;
         scrollbar-background: $surface;
     }
-    #topbar {
-        height: 1;
-        padding: 0 1;
-        background: $panel;
-    }
-    #brand { width: 1fr; text-style: bold; }
-    #who { width: auto; color: $text-muted; }
-    #tabs {
+    #tabbar {
         height: 1;
         padding: 0 1;
         background: $surface;
-        color: $text-muted;
     }
+    .gap { height: 1; }
+    #tabs { width: auto; color: $text-muted; }
+    #who { width: 1fr; text-align: right; color: $text-muted; }
     #main { height: 1fr; }
     #list {
         width: 45%;
@@ -282,7 +277,8 @@ class ZhtuiApp(App):
     # ---- 生命周期 ----
 
     def on_mount(self) -> None:
-        self.push_screen(HomeScreen() if self.session else LoginScreen())
+        # 未登录也允许进主屏（游客模式），登录入口在设置里
+        self.push_screen(HomeScreen())
         if self.session and not self.session.user:
             self.load_profile()
 
@@ -322,12 +318,13 @@ class ZhtuiApp(App):
         return self._api
 
     def require_login(self) -> None:
-        """登录失效：清掉本地登录态，回登录页。"""
+        """登录失效：清掉本地登录态，回主屏（游客模式）。"""
         clear_session()
         self.session = None
         self._api = None
-        if not isinstance(self.screen, LoginScreen):
-            self.switch_screen(LoginScreen())
+        if not isinstance(self.screen, HomeScreen):
+            self.switch_screen(HomeScreen())
+        self.notify_once("登录已失效，请在设置里重新登录")
 
     def on_logged_in(self, session: Session) -> None:
         """登录成功：换掉登录页，回主屏。"""
@@ -343,6 +340,13 @@ class ZhtuiApp(App):
     def action_help(self) -> None:
         if not isinstance(self.screen, HelpScreen):
             self.push_screen(HelpScreen())
+
+    def logout(self) -> None:
+        """登出：清本地登录态，回到最外层主屏（游客模式）。"""
+        clear_session()
+        self.session = None
+        self._api = None
+        self.switch_screen(HomeScreen())
 
     def action_settings(self) -> None:
         from .ui.settings import SettingsScreen
