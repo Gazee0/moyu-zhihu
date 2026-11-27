@@ -73,7 +73,12 @@ def test_imported_session_fills_name(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
     items = [
-        HotItem(qid="1", title="如何看待某某事件", heat="1.2万 热度", answers=12),
+        HotItem(
+            qid="1",
+            title="如何看待上海一女教师上课时被老鼠钻进裤子，强忍恐惧隔裤捏鼠上完整节课？",
+            heat="1.2万 热度",
+            answers=12,
+        ),
         HotItem(qid="2", title="为什么年轻人", heat="9800 热度"),
     ]
     monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: items)
@@ -81,14 +86,17 @@ def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
     async def run() -> None:
         app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         async with app.run_test() as pilot:
-            for _ in range(50):
+            for _ in range(80):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if app.screen.query_one("#list").children:
+                children = app.screen.query_one("#list").children
+                if children and children[0].size.height:
                     break
-            assert len(app.screen.query_one("#list").children) == 2
+            children = app.screen.query_one("#list").children
+            assert len(children) == 2
+            assert children[0].size.height == 2, "长标题应该占两行"
             preview = app.screen.query_one("#preview-body").content.plain
-            assert "如何看待某某事件" in preview
+            assert "如何看待上海一女教师" in preview
             assert "1.2万 热度" in preview
             assert "qid" not in preview
 

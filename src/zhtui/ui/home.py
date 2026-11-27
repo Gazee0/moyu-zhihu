@@ -19,6 +19,7 @@ from textual.widgets import Footer, Label, ListItem, ListView, Static
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_hot
 from ..api.models import HotItem
+from .textfit import split_two_lines
 
 
 class HomeScreen(Screen):
@@ -125,24 +126,29 @@ class HomeScreen(Screen):
             self.update_preview(lv.index or 0)
 
     def _row_text(self, index: int, item: HotItem, width: int) -> Text:
-        """序号 + 标题 + 热度，标题过长用省略号截断，别把热度挤掉。"""
+        """序号 + 两行标题（+ 有富余时补热度）。
+
+        标题占两行能看全大半，中文按 2 格计算不会被切在半个字上。
+        """
         prefix = f"{index:>2} "
-        # 窄屏优先保证标题可读，够宽才带热度
-        heat = f"  {item.heat}" if item.heat and width >= 44 else ""
-        budget = width - cell_len(prefix) - cell_len(heat)
-        title = item.title
-        if budget < 8:  # 太窄就不要热度了，优先保证标题
-            heat = ""
-            budget = width - cell_len(prefix)
-        if cell_len(title) > budget:
-            truncated = Text(title)
-            truncated.truncate(budget, overflow="ellipsis")  # 原地修改，无返回值
-            title = truncated.plain
+        indent = " " * cell_len(prefix)
+        inner = width - cell_len(prefix)
+        first, second = split_two_lines(item.title, inner)
+
         text = Text()
         text.append(prefix, style="dim")
-        text.append(title)
-        if heat:
-            text.append(heat, style="dim")
+        text.append(first)
+
+        if second:
+            text.append("\n")
+            text.append(indent, style="dim")
+            text.append(second)
+
+        # 有富余位置才放热度，避免把标题挤掉
+        last = second or first
+        room = inner - cell_len(last) - 2
+        if item.heat and room >= cell_len(item.heat):
+            text.append("  " + item.heat, style="dim")
         return text
 
     def on_resize(self, event) -> None:
