@@ -132,14 +132,9 @@ class CommentsScreen(Screen):
         self.update_status()
 
     def _comment_text(self, comment: Comment, width: int) -> Text:
-        expanded = comment.cid in self.expanded
         name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
-        # 有回复的评论前面加折叠三角；没有回复的留出等宽空格保持对齐
-        if comment.child_count > 0 or expanded:
-            text.append("▾ " if expanded else "▸ ", style=muted)
-        else:
-            text.append("  ")
+        # 行首直接是头像/作者，不再用三角标「有没有回复」：meta 里已经有「N 条回复」
         text.append_text(avatar(comment.author))
         text.append(comment.author, style=f"bold {name}")
         meta = []
@@ -170,10 +165,10 @@ class CommentsScreen(Screen):
                 text.append("    ↳ ", style=muted)
                 text.append_text(avatar(reply.author))
                 text.append(reply.author, style=f"bold {name}")
-                # 直接回楼主是默认行为，不重复写「▸ 楼主」；回复其他人时才标出
+                # 直接回楼主是默认行为，不重复写「@楼主」；回复其他人时才标出
                 target = names.get(reply.reply_to_id, "") or reply.reply_to
                 if target and target != reply.author and reply.reply_to_id != comment.cid:
-                    text.append(f" ▸ {target}", style=muted)
+                    text.append(f" @{target}", style=muted)
                 if reply.votes:
                     text.append(f"  ▲{reply.votes}", style=muted)
                 text.append("\n      ", style="")

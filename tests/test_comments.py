@@ -65,12 +65,12 @@ def test_comments_list(monkeypatch: pytest.MonkeyPatch) -> None:
         items = app.screen.query_one("#comments").children
         assert len(items) == 2
         first = items[0].query_one("Label").content.plain
-        assert first.startswith("▸ "), "有回复的评论用 ▸ 标记"
+        assert not first.startswith("▸") and not first.startswith("▾"), "不再用三角标记"
         assert "雨桐" in first
         assert "第一条评论" in first
         assert "8 条回复" in first.split("\n")[0]
         second = items[1].query_one("Label").content.plain
-        assert second.startswith("  "), "没有回复的评论不显示三角"
+        assert not second.startswith("▸"), "没有回复的评论也没有三角"
         assert "回复" not in second
         header = app.screen.query_one("#comments-header").content.plain
         assert "评论" in header and "答主甲" in header
@@ -110,14 +110,14 @@ def test_enter_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -
             if "回复内容" in text:
                 break
         text = view.children[0].query_one("Label").content.plain
-        assert text.startswith("▾ "), "展开后三角变成 ▾"
+        assert text.startswith("●"), "行首直接是头像点，没有三角"
         assert "-highlight" in view.children[0].classes, "展开后应仍保持选中态"
         assert "回复内容" in text
         # 直接回楼主不重复标注方向
         assert "↳ ● 作者" in text
-        assert "▸ 雨桐" not in text
-        # 回复其他人才标出「▸ 被回复人」
-        assert "▸ 作者" in text
+        assert "@雨桐" not in text, "直接回楼主不标注 @"
+        # 回复其他人才标出「@被回复人」
+        assert "@作者" in text
         assert "回车收起" not in text
         assert "已展开 1 条" in app.screen.query_one("#comments-status").content.plain
 

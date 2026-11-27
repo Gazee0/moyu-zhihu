@@ -223,9 +223,8 @@ class ReaderScreen(Screen):
         expanded = answer.aid in self.expanded
         name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
-        # ▸ 收起 / ▾ 展开，代替原来的「空格展开」提示
-        text.append("▾ " if expanded else "▸ ", style=muted)
-        text.append(f"{index + 1} ", style=muted)
+        # 行首就是序号：右对齐固定宽度，不再用三角标展开态（展开与否看正文长度）
+        text.append(f"{index + 1:>4} ", style=muted)
         text.append_text(avatar(answer.author.name))
         text.append(answer.author.name, style=f"bold {name}")
         meta = []
