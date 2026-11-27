@@ -1,6 +1,11 @@
 """按主题算文字层级颜色。
 
-高亮只留给"谁在说话"（用户名），正文一律降一级灰度，避免整页发亮。
+三级层次，平滑过渡：
+- title 标题     最亮（前景色全亮度）
+- name  用户名   浅亮（约 78%）
+- body  正文     不亮（约 55%，保证长时间阅读不刺眼也不费劲）
+
+颜色由主题的 foreground 与屏幕背景混合得到，切浅色主题时自动适配。
 """
 
 from __future__ import annotations
@@ -24,11 +29,16 @@ def _mix(app, ratio: float) -> str:
     return f"#{mixed.r:02x}{mixed.g:02x}{mixed.b:02x}"
 
 
-def strong(app) -> str:
-    """用户名等需要突出的文字。"""
+def title(app) -> str:
+    """标题：最亮。"""
     return _mix(app, 1.0)
 
 
-def muted(app) -> str:
-    """正文：比用户名暗一级，不再抢眼。"""
+def name(app) -> str:
+    """用户名：浅亮，比标题暗一档。"""
+    return _mix(app, 0.78)
+
+
+def body(app) -> str:
+    """正文：不亮，让眼睛歇着。"""
     return _mix(app, 0.55)

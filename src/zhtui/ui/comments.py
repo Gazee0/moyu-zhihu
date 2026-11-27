@@ -70,10 +70,10 @@ class CommentsScreen(Screen):
     def render_header(self) -> None:
         width = max(20, self.size.width - 4)
         text = Text()
-        text.append("评论 ", style="bold")
+        text.append("评论 ", style=f"bold {palette.body(self.app)}")
         if self.author:
             text.append_text(avatar(self.author))
-            text.append(self.author, style="bold")
+            text.append(self.author, style=f"bold {palette.name(self.app)}")
         if self.title:
             text.append("  ")
             text.append_text(clip_display_lines(html_render.render(_escape(self.title)), 1, width))
@@ -133,7 +133,7 @@ class CommentsScreen(Screen):
 
     def _comment_text(self, comment: Comment, width: int) -> Text:
         expanded = comment.cid in self.expanded
-        strong, muted = palette.strong(self.app), palette.muted(self.app)
+        name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
         # 有回复的评论前面加折叠三角；没有回复的留出等宽空格保持对齐
         if comment.child_count > 0 or expanded:
@@ -141,7 +141,7 @@ class CommentsScreen(Screen):
         else:
             text.append("  ")
         text.append_text(avatar(comment.author))
-        text.append(comment.author, style=f"bold {strong}")
+        text.append(comment.author, style=f"bold {name}")
         meta = []
         if comment.votes:
             meta.append(f"▲{comment.votes}")
@@ -169,7 +169,7 @@ class CommentsScreen(Screen):
                 text.append("\n\n")           # 回复之间留白，别糊成一团
                 text.append("    ↳ ", style=muted)
                 text.append_text(avatar(reply.author))
-                text.append(reply.author, style=f"bold {strong}")
+                text.append(reply.author, style=f"bold {name}")
                 # 直接回楼主是默认行为，不重复写「▸ 楼主」；回复其他人时才标出
                 target = names.get(reply.reply_to_id, "") or reply.reply_to
                 if target and target != reply.author and reply.reply_to_id != comment.cid:

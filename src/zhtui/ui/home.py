@@ -298,19 +298,20 @@ class HomeScreen(Screen):
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
 
-        strong, muted = palette.strong(self.app), palette.muted(self.app)
+        heading = palette.title(self.app)
+        name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
         text.append(prefix, style=muted)
-        text.append(first, style=f"bold {strong}")
+        text.append(first, style=f"bold {heading}")
         if second:
             text.append("\n")
             text.append(indent, style=muted)
-            text.append(second, style=f"bold {strong}")
+            text.append(second, style=f"bold {heading}")
         text.append("\n")
 
         # 作者与正文左对齐（不再缩进到标题下面）
         text.append_text(avatar(row.author or "?"))
-        text.append(row.author or "匿名用户", style=f"bold {strong}")
+        text.append(row.author or "匿名用户", style=f"bold {name}")
         if row.info:
             text.append("  " + row.info, style=muted)
         text.append("\n")
@@ -341,15 +342,16 @@ class HomeScreen(Screen):
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
 
-        strong, muted = palette.strong(self.app), palette.muted(self.app)
+        heading = palette.title(self.app)
+        muted = palette.body(self.app)
         text = Text()
         text.append(prefix, style=muted)
-        text.append(first, style=strong)
+        text.append(first, style=heading)
 
         if second:
             text.append("\n")
             text.append(indent, style=muted)
-            text.append(second, style=strong)
+            text.append(second, style=heading)
 
         if row.list_meta:
             meta = row.list_meta
@@ -378,30 +380,31 @@ class HomeScreen(Screen):
         self.hide_image()
 
         body = Text()
-        body.append(row.title + "\n\n", style="bold")
+        body.append(row.title + "\n\n", style=f"bold {palette.title(self.app)}")
 
+        body_color = palette.body(self.app)
         if row.author:
             body.append_text(avatar(row.author))
-            body.append(row.author, style="bold")
+            body.append(row.author, style=f"bold {palette.name(self.app)}")
             if row.info:
-                body.append("  " + row.info, style="dim")
+                body.append("  " + row.info, style=body_color)
             body.append("\n\n")
         elif row.info:
-            body.append(row.info + "\n\n", style="dim")
+            body.append(row.info + "\n\n", style=body_color)
 
         excerpt = " ".join(row.excerpt.split())
         if excerpt:
             if len(excerpt) > 140:
                 excerpt = excerpt[:140].rstrip() + "…"
-            body.append(excerpt + "\n\n", style="dim")
+            body.append(excerpt + "\n\n", style=body_color)
 
         if row.image_url:
             if self._image_cls is None:
-                body.append(f"[图片] {inline.describe(self._protocol)}，按 o 打开\n\n", style="dim")
+                body.append(f"[图片] {inline.describe(self._protocol)}，按 o 打开\n\n", style=body_color)
             elif self.app.config.image_mode != "thumb":
-                body.append("[图片] 已在设置里关闭，按 o 打开\n\n", style="dim")
+                body.append("[图片] 已在设置里关闭，按 o 打开\n\n", style=body_color)
 
-        body.append(row.hint + "\n", style="dim")
+        body.append(row.hint + "\n", style=body_color)
         url = row.url
         # 预览区有左边框 + 左右内边距，留 5 格余量，避免 URL 折行
         budget = max(12, self.query_one("#preview").size.width - 5)
@@ -409,7 +412,7 @@ class HomeScreen(Screen):
             cut = Text(url)
             cut.truncate(budget, overflow="ellipsis")
             url = cut.plain
-        body.append(url, style="dim italic")
+        body.append(url, style=f"{body_color} italic")
 
         self.query_one("#preview-body", Static).update(body)
 

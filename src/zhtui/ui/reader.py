@@ -114,10 +114,12 @@ class ReaderScreen(Screen):
         width = max(20, self.size.width - 4)
 
         text = Text()
+        heading = f"bold {palette.title(self.app)}"
+        body = palette.body(self.app)
         first, second = split_two_lines(q.title or "(无标题)", width)
-        text.append(first, style="bold")
+        text.append(first, style=heading)
         if second:
-            text.append("\n" + second, style="bold")
+            text.append("\n" + second, style=heading)
 
         meta = []
         if q.answer_count:
@@ -125,14 +127,16 @@ class ReaderScreen(Screen):
         if q.follower_count:
             meta.append(f"{q.follower_count} 关注")
         if meta:
-            text.append("\n" + " · ".join(meta), style="dim")
+            text.append("\n" + " · ".join(meta), style=body)
 
         if q.detail_html:
             detail = html_render.render(q.detail_html)
             detail = clip_display_lines(detail, QUESTION_MAX_LINES, width)
             if detail.plain.strip():
                 text.append("\n")
+                start = len(text)
                 text.append_text(detail)
+                text.stylize(body, start, len(text))
 
         self.query_one("#question-panel", Static).update(text)
 
@@ -151,13 +155,13 @@ class ReaderScreen(Screen):
 
     def _answer_text(self, index: int, answer: Answer, width: int) -> Text:
         expanded = answer.aid in self.expanded
-        strong, muted = palette.strong(self.app), palette.muted(self.app)
+        name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
         # ▸ 收起 / ▾ 展开，代替原来的「空格展开」提示
         text.append("▾ " if expanded else "▸ ", style=muted)
         text.append(f"{index + 1}. ", style=muted)
         text.append_text(avatar(answer.author.name))
-        text.append(answer.author.name, style=f"bold {strong}")
+        text.append(answer.author.name, style=f"bold {name}")
         meta = []
         if answer.votes:
             meta.append(f"▲{answer.votes}")
