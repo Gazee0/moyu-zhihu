@@ -19,6 +19,7 @@ from ..api.endpoints import fetch_hot, fetch_recommend
 from ..api.models import FeedItem, HotItem, format_count
 from ..render import html as html_render
 from ..render import images, inline
+from . import palette
 from .avatar import avatar
 from .reader import ReaderScreen
 from .textfit import clip_display_lines, split_two_lines
@@ -297,34 +298,39 @@ class HomeScreen(Screen):
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
 
+        strong, muted = palette.strong(self.app), palette.muted(self.app)
         text = Text()
-        text.append(prefix, style="dim")
-        text.append(first, style="bold")
+        text.append(prefix, style=muted)
+        text.append(first, style=f"bold {strong}")
         if second:
             text.append("\n")
-            text.append(indent, style="dim")
-            text.append(second, style="bold")
+            text.append(indent, style=muted)
+            text.append(second, style=f"bold {strong}")
         text.append("\n")
 
         # 作者与正文左对齐（不再缩进到标题下面）
         text.append_text(avatar(row.author or "?"))
-        text.append(row.author or "匿名用户", style="bold")
+        text.append(row.author or "匿名用户", style=f"bold {strong}")
         if row.info:
-            text.append("  " + row.info, style="dim")
+            text.append("  " + row.info, style=muted)
         text.append("\n")
 
         if expanded:
+            start = len(text)
             body = html_render.render(row.content_html)
             text.append_text(clip_display_lines(body, 200, inner))
+            text.stylize(muted, start, len(text))
         else:
             # 用完整正文取前两行：excerpt 字段有时只有半行，撑不满
             # 统一取完整正文，没正文才退回 excerpt
             source = row.content_html or _escape_text(row.excerpt)
             plain = " ".join(html_render.plain(source).split())
             if plain:
+                start = len(text)
                 text.append_text(clip_display_lines(Text(plain), 2, inner))
+                text.stylize(muted, start, len(text))
             else:
-                text.append("(无内容)", style="dim")
+                text.append("(无内容)", style=muted)
         text.append("\n")
         return text
 
@@ -335,14 +341,15 @@ class HomeScreen(Screen):
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
 
+        strong, muted = palette.strong(self.app), palette.muted(self.app)
         text = Text()
-        text.append(prefix, style="dim")
-        text.append(first)
+        text.append(prefix, style=muted)
+        text.append(first, style=strong)
 
         if second:
             text.append("\n")
-            text.append(indent, style="dim")
-            text.append(second)
+            text.append(indent, style=muted)
+            text.append(second, style=strong)
 
         if row.list_meta:
             meta = row.list_meta
@@ -351,8 +358,8 @@ class HomeScreen(Screen):
                 cut.truncate(inner, overflow="ellipsis")
                 meta = cut.plain
             text.append("\n")
-            text.append(indent, style="dim")
-            text.append(meta, style="dim")
+            text.append(indent, style=muted)
+            text.append(meta, style=muted)
         return text
 
     def on_resize(self, event) -> None:

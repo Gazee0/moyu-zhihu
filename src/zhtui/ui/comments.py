@@ -11,7 +11,6 @@ from __future__ import annotations
 from datetime import datetime
 
 from rich.text import Text
-from textual.color import Color
 from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -24,6 +23,7 @@ from ..api.endpoints import fetch_child_comments, fetch_comments_bulk
 from ..api.models import Comment
 from ..render import html as html_render
 from .avatar import avatar
+from . import palette
 from .textfit import clip_display_lines
 
 BULK_PAGES = 10        # 一次最多拉 10 页（每页 10 条）
@@ -131,26 +131,9 @@ class CommentsScreen(Screen):
             view.index = min(max(0, keep), len(self.comments) - 1)
         self.update_status()
 
-    def _colors(self) -> tuple[str, str]:
-        """用户名的亮色 + 正文的灰色（都是 87% / 60% 的 foreground 叠在背景上）。"""
-        foreground = Color.parse(self.app.theme_variables.get("foreground") or "#e0e0e0")
-        background = self.app.screen.styles.background
-        if not isinstance(background, Color):
-            background = Color(21, 23, 28)
-
-        def mix(ratio: float) -> str:
-            mixed = Color(
-                round(foreground.r * ratio + background.r * (1 - ratio)),
-                round(foreground.g * ratio + background.g * (1 - ratio)),
-                round(foreground.b * ratio + background.b * (1 - ratio)),
-            )
-            return f"#{mixed.r:02x}{mixed.g:02x}{mixed.b:02x}"
-
-        return mix(1.0), mix(0.55)
-
     def _comment_text(self, comment: Comment, width: int) -> Text:
         expanded = comment.cid in self.expanded
-        strong, muted = self._colors()
+        strong, muted = palette.strong(self.app), palette.muted(self.app)
         text = Text()
         # 有回复的评论前面加折叠三角；没有回复的留出等宽空格保持对齐
         if comment.child_count > 0 or expanded:

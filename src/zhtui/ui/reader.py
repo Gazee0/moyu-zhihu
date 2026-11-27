@@ -16,6 +16,7 @@ from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_answers
 from ..api.models import Answer, Question
 from ..render import html as html_render
+from . import palette
 from .avatar import avatar
 from .comments import CommentsScreen
 from .textfit import clip_display_lines, split_two_lines
@@ -150,12 +151,13 @@ class ReaderScreen(Screen):
 
     def _answer_text(self, index: int, answer: Answer, width: int) -> Text:
         expanded = answer.aid in self.expanded
+        strong, muted = palette.strong(self.app), palette.muted(self.app)
         text = Text()
         # ▸ 收起 / ▾ 展开，代替原来的「空格展开」提示
-        text.append("▾ " if expanded else "▸ ", style="dim")
-        text.append(f"{index + 1}. ", style="dim")
+        text.append("▾ " if expanded else "▸ ", style=muted)
+        text.append(f"{index + 1}. ", style=muted)
         text.append_text(avatar(answer.author.name))
-        text.append(answer.author.name, style="bold")
+        text.append(answer.author.name, style=f"bold {strong}")
         meta = []
         if answer.votes:
             meta.append(f"▲{answer.votes}")
@@ -165,16 +167,18 @@ class ReaderScreen(Screen):
         if when:
             meta.append(when)
         if meta:
-            text.append("  " + " · ".join(meta), style="dim")
+            text.append("  " + " · ".join(meta), style=muted)
         text.append("\n")
 
         if expanded:
+            start = len(text)
             text.append_text(html_render.render(answer.content_html))
+            text.stylize(muted, start, len(text))
         else:
             excerpt = _excerpt(answer.content_html)
             if len(excerpt) > EXCERPT_CHARS:
                 excerpt = excerpt[:EXCERPT_CHARS].rstrip() + "…"
-            text.append(excerpt or "(空)", style="dim")
+            text.append(excerpt or "(空)", style=muted)
         text.append("\n")  # 条目之间留空行，视觉上分得开
         return text
 

@@ -173,7 +173,6 @@ class ZhtuiApp(App):
     }
     #answers ListItem.-highlight Label {
         background: transparent;
-        color: $foreground;
     }
     #reader-status {
         height: 1;
