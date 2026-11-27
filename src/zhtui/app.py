@@ -138,6 +138,10 @@ class ZhtuiApp(App):
     }
     /* 条目间距用 margin（在边框外），选中竖线就不会把空行也包进去 */
     #list-feed ListItem, #answers ListItem, #comments ListItem { margin-bottom: 1; }
+    /* 最后一条不留尾距，否则列表底部会多出一行空白 */
+    #list-feed ListItem:last-child,
+    #answers ListItem:last-child,
+    #comments ListItem:last-child { margin-bottom: 0; }
     #list-feed ListItem.-highlight, #list-hot ListItem.-highlight {
         background: transparent;
         border-left: heavy $primary;
