@@ -95,12 +95,17 @@ class ZhtuiApp(App):
         scrollbar-color: $secondary;
         scrollbar-color-hover: $accent;
         scrollbar-color-active: $accent;
-        scrollbar-background: $surface;
+        scrollbar-background: transparent;
     }
+    /* 先把所有填充背景去掉（包括 Textual 自带的 Footer / 弹层遮罩 / 悬浮高亮），
+       需要灰底的区块之后再单独加回来 */
+    Footer { background: transparent; }
+    ModalScreen { background: transparent; }
+    ListItem.-hovered { background: transparent; }
     #tabbar {
         height: 1;
         padding: 0 1;
-        background: $surface;
+        background: transparent;
     }
     .gap { height: 1; }
     #tabs { width: auto; color: $text-muted; }
@@ -163,14 +168,14 @@ class ZhtuiApp(App):
     #statusbar {
         height: 1;
         padding: 0 1;
-        background: $panel;
+        background: transparent;
         color: $text-muted;
     }
     #reader { height: 1fr; }
     #question-panel {
         height: auto;
         padding: 0 1;
-        background: $surface;
+        background: transparent;
         border-bottom: solid $panel;
     }
     /* 列表背景跟页面一致，避免整块发亮像"全部选中" */
@@ -197,14 +202,14 @@ class ZhtuiApp(App):
     #reader-status {
         height: 1;
         padding: 0 1;
-        background: $panel;
+        background: transparent;
         color: $text-muted;
     }
     #comments-page { height: 1fr; }
     #comments-header {
         height: auto;
         padding: 0 1;
-        background: $surface;
+        background: transparent;
         border-bottom: solid $panel;
     }
     #comments {
@@ -247,7 +252,7 @@ class ZhtuiApp(App):
     #comments-status {
         height: 1;
         padding: 0 1;
-        background: $panel;
+        background: transparent;
         color: $text-muted;
     }
     #login {
@@ -269,7 +274,7 @@ class ZhtuiApp(App):
         max-height: 90%;
         height: auto;
         border: round $primary;
-        background: $surface;
+        background: transparent;
         padding: 1 2;
     }
     #dialog-title { text-style: bold; margin-bottom: 1; }
