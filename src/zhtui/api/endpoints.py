@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .client import API_V4, BASE, ApiError, AuthError, Client, RiskBlocked
-from .models import Answer, Author, Comment, HotItem, Question
+from .models import Answer, Author, Comment, FeedItem, HotItem, Question
 
 HOT_RANK = f"{API_V4}/creators/rank/hot"
 HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
@@ -245,3 +245,45 @@ def _comment_of(raw: dict[str, Any]) -> Comment:
         reply_to=reply_to,
         reply_to_id=str(raw.get("reply_comment_id") or ""),
     )
+
+
+FEED_RECOMMEND = f"{BASE}/api/v3/feed/topstory/recommend"
+
+FEED_HEADERS = {
+    "referer": f"{BASE}/",
+    "x-requested-with": "fetch",
+    "x-api-version": "3.0.53",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
+}
+
+
+def fetch_recommend(
+    client: Client,
+    *,
+    next_url: str | None = None,
+    limit: int = 10,
+) -> tuple[list[FeedItem], str | None]:
+    """推荐流。返回 (条目, 下一页地址)。
+
+    首页带 `desktop=true` 拿网页版的数据；翻页直接用返回的 `paging.next`
+    （带 after_id / session_token，别自己拼参数）。
+    """
+    if next_url:
+        data = client.get(next_url, headers=FEED_HEADERS)
+    else:
+        data = client.get(
+            FEED_RECOMMEND,
+            params={"limit": limit, "desktop": "true"},
+            headers=FEED_HEADERS,
+        )
+
+    rows = data.get("data") if isinstance(data, dict) else None
+    rows = rows if isinstance(rows, list) else []
+    items = [item for item in (FeedItem.from_raw(raw) for raw in rows if isinstance(raw, dict)) if item]
+
+    paging = data.get("paging") if isinstance(data, dict) else None
+    has_more = isinstance(paging, dict) and not paging.get("is_end")
+    nxt = (paging.get("next") or None) if has_more else None
+    return items, nxt

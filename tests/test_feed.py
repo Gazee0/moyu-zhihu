@@ -1,0 +1,191 @@
+"""推荐流：解析、翻页去重、切换标签、进入阅读。"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+
+import pytest
+
+from zhtui.api.models import FeedItem
+from zhtui.config import Config
+from zhtui.session import Session
+
+ANSWER_RAW = {
+    "target": {
+        "type": "answer",
+        "id": 111,
+        "excerpt": "回答摘要内容",
+        "voteup_count": 1025,
+        "comment_count": 7,
+        "created_time": 1764172800,
+        "thumbnail": "https://picx.zhimg.com/x.jpg",
+        "author": {"name": "大米小米"},
+        "question": {"id": 222, "title": "如果有机会移民，你会去哪里？"},
+    }
+}
+
+ARTICLE_RAW = {
+    "target": {
+        "type": "article",
+        "id": 333,
+        "title": "一篇文章的标题",
+        "excerpt": "文章摘要",
+        "voteup_count": 12,
+        "author": {"name": "作者甲"},
+    }
+}
+
+
+def test_feed_from_answer() -> None:
+    item = FeedItem.from_raw(ANSWER_RAW)
+    assert item is not None
+    assert item.kind == "answer"
+    assert item.item_id == "111"
+    assert item.qid == "222"
+    assert item.title == "如果有机会移民，你会去哪里？"
+    assert item.author == "大米小米"
+    assert item.votes == 1025
+    assert item.image_url.endswith(".jpg")
+    assert "/question/222/answer/111" in item.url
+
+
+def test_feed_from_article() -> None:
+    item = FeedItem.from_raw(ARTICLE_RAW)
+    assert item is not None
+    assert item.kind == "article"
+    assert item.title == "一篇文章的标题"
+    assert item.url.endswith("/p/333")
+    assert item.qid == ""
+
+
+def test_feed_ignores_unknown_type() -> None:
+    assert FeedItem.from_raw({"target": {"type": "pin", "id": 1}}) is None
+    assert FeedItem.from_raw({}) is None
+
+
+class FakeClient:
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def get(self, url, params=None, headers=None):
+        self.calls.append(url)
+        return self.pages.pop(0)
+
+
+def test_fetch_recommend_pages() -> None:
+    from zhtui.api.endpoints import fetch_recommend
+
+    page1 = {"data": [ANSWER_RAW], "paging": {"is_end": False, "next": "https://x/next"}}
+    page2 = {"data": [ARTICLE_RAW], "paging": {"is_end": True}}
+    client = FakeClient([page1, page2])
+
+    items, nxt = fetch_recommend(client, limit=10)
+    assert [i.kind for i in items] == ["answer"]
+    assert nxt == "https://x/next"
+
+    more, nxt2 = fetch_recommend(client, next_url=nxt)
+    assert [i.kind for i in more] == ["article"]
+    assert nxt2 is None
+
+
+def run_home(monkeypatch: pytest.MonkeyPatch, hot, feed, actions=None):
+    from zhtui.app import ZhtuiApp
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: hot)
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: feed
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 50)) as pilot:
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#list").children:
+                        break
+                except Exception:
+                    continue
+            await pilot.pause()
+            if actions:
+                await actions(app, pilot)
+        return app
+
+    return asyncio.run(go())
+
+
+def test_switch_to_feed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from zhtui.api.models import HotItem
+
+    hot = [HotItem(qid="1", title="热榜标题", heat="1 万热度")]
+    feed = ([FeedItem.from_raw(ANSWER_RAW)], None)
+
+    async def check(app, pilot):
+        await pilot.press("2")
+        for _ in range(60):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if "推荐" in app.screen.query_one("#statusbar").content.plain:
+                break
+        rows = app.screen.query_one("#list").children
+        assert len(rows) == 1
+        first = rows[0].query_one("Label").content.plain
+        assert "如果有机会移民" in first
+        assert "大米小米" in first
+        assert "推荐 1 条" in app.screen.query_one("#statusbar").content.plain
+
+    run_home(monkeypatch, hot, feed, check)
+
+
+def test_feed_dedupes_on_append(monkeypatch: pytest.MonkeyPatch) -> None:
+    from zhtui.api.models import HotItem
+
+    first = FeedItem.from_raw(ANSWER_RAW)
+    pages = {
+        None: ([first], "next-url"),
+        "next-url": ([first, FeedItem.from_raw(ARTICLE_RAW)], None),
+    }
+
+    async def check(app, pilot):
+        await pilot.press("2")
+        for _ in range(60):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if app.screen.query_one("#list").children:
+                break
+        # 触发翻页：选中最后一条
+        app.screen.query_one("#list").index = 0
+        app.screen.load_feed("next-url")
+        for _ in range(80):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if len(app.screen.query_one("#list").children) == 2:
+                break
+        labels = [
+            c.query_one("Label").content.plain
+            for c in app.screen.query_one("#list").children
+        ]
+        assert len(labels) == 2, "重复条目应被去重"
+        assert any("一篇文章的标题" in text for text in labels)
+
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_hot", lambda client, limit=50: []
+    )
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend",
+        lambda client, next_url=None, limit=10: pages.get(next_url, ([], None)),
+    )
+
+    from zhtui.app import ZhtuiApp
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 50)) as pilot:
+            await pilot.pause()
+            await check(app, pilot)
+        return app
+
+    asyncio.run(go())

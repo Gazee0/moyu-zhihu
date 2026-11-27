@@ -1,10 +1,8 @@
-"""主屏：左侧列表 + 右侧预览。
-
-B2 先接热榜；推荐流在同一个列表壳子里继续加。
-"""
+"""主屏：左侧列表 + 右侧预览，支持热榜（1）与推荐（2）两个数据源。"""
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from rich.cells import cell_len
@@ -17,14 +15,78 @@ from textual.screen import Screen
 from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
-from ..api.endpoints import fetch_hot
-from ..api.models import HotItem, format_count
+from ..api.endpoints import fetch_hot, fetch_recommend
+from ..api.models import FeedItem, HotItem, format_count
 from ..render import images, inline
+from .avatar import avatar
 from .reader import ReaderScreen
 from .textfit import split_two_lines
 
 THUMB_WIDTH = 32      # 缩略图最大列数
 THUMB_MAX_ROWS = 9    # 缩略图最大行数
+
+
+@dataclass(slots=True)
+class Row:
+    """列表行与预览的统一视图模型，热榜和推荐都归一到这里。"""
+
+    key: str
+    title: str
+    list_meta: str = ""       # 列表第三行
+    info: str = ""            # 预览里的统计行
+    excerpt: str = ""
+    image_url: str = ""
+    qid: str = ""
+    author: str = ""
+    kind: str = "hot"         # hot | answer | article
+    url: str = ""
+    hint: str = ""
+
+
+def row_from_hot(item: HotItem) -> Row:
+    info = []
+    if item.heat:
+        info.append(item.heat)
+    if item.answers:
+        info.append(f"{format_count(item.answers)} 回答")
+    if item.followers:
+        info.append(f"{format_count(item.followers)} 关注")
+    return Row(
+        key=f"hot:{item.qid}",
+        title=item.title,
+        list_meta=item.heat,
+        info=" · ".join(info),
+        excerpt=item.excerpt,
+        image_url=item.image_url,
+        qid=item.qid,
+        kind="hot",
+        url=f"zhihu.com/question/{item.qid}",
+        hint="Enter 查看回答",
+    )
+
+
+def row_from_feed(item: FeedItem) -> Row:
+    info = []
+    if item.votes:
+        info.append(f"▲{format_count(item.votes)}")
+    if item.comments:
+        info.append(f"{format_count(item.comments)} 评论")
+    if item.created:
+        info.append(datetime.fromtimestamp(item.created).strftime("%Y-%m-%d"))
+    meta = f"{item.author} · ▲{format_count(item.votes)}" if item.votes else item.author
+    return Row(
+        key=item.key,
+        title=item.title,
+        list_meta=meta,
+        info=" · ".join(info),
+        excerpt=item.excerpt,
+        image_url=item.image_url,
+        qid=item.qid,
+        author=item.author,
+        kind=item.kind,
+        url=item.url,
+        hint="Enter 阅读" if item.kind == "answer" else "Enter 浏览器打开",
+    )
 
 
 class HomeScreen(Screen):
@@ -45,14 +107,21 @@ class HomeScreen(Screen):
 
     def __init__(self) -> None:
         super().__init__()
-        self.items: list[HotItem] = []
         self.mode = "hot"
+        self.hot_rows: list[Row] = []
+        self.feed_rows: list[Row] = []
+        self.feed_next: str | None = None
+        self.feed_keys: set[str] = set()
         self.busy = False
         self._preview_seq = 0
         self._image_timer = None
         self._mouse_ready = False
         self._protocol = inline.detect()
         self._image_cls = _image_class(self._protocol)
+
+    @property
+    def rows(self) -> list[Row]:
+        return self.hot_rows if self.mode == "hot" else self.feed_rows
 
     # ---- 布局 ----
 
@@ -99,7 +168,10 @@ class HomeScreen(Screen):
         style = "bold red" if error else "dim"
         self.query_one("#statusbar", Static).update(Text(message, style=style))
 
-    # ---- 数据 ----
+    def _stamp(self) -> str:
+        return datetime.now().strftime("%H:%M")
+
+    # ---- 数据：热榜 ----
 
     @work(thread=True, exclusive=True, group="hot")
     def load_hot(self) -> None:
@@ -117,19 +189,69 @@ class HomeScreen(Screen):
         except ApiError as exc:
             self._post(self.fail, f"加载失败：{exc}", "按 r 重试")
             return
-        self._post(self.show_hot, items)
+        self._post(self.apply_hot, [row_from_hot(i) for i in items])
 
-    def show_hot(self, items: list[HotItem]) -> None:
+    def apply_hot(self, rows: list[Row]) -> None:
         self.busy = False
-        self.items = items
-        if not items:
+        self.hot_rows = rows
+        if self.mode != "hot":
+            return
+        if not rows:
             self.query_one("#list", ListView).clear()
             self.show_message(Text("热榜是空的，按 r 重试", style="dim"))
             self.set_status("热榜为空")
             return
         self.fill_rows(select=0)
-        stamp = datetime.now().strftime("%H:%M")
-        self.set_status(f"热榜 {len(items)} 条 · 更新于 {stamp}")
+        self.set_status(f"热榜 {len(rows)} 条 · 更新于 {self._stamp()}")
+
+    # ---- 数据：推荐 ----
+
+    @work(thread=True, group="feed")
+    def load_feed(self, next_url: str | None = None) -> None:
+        self.busy = True
+        if not self.feed_rows:
+            self._post(self.set_status, "推荐加载中…")
+            self._post(self.show_message, Text("加载中…", style="dim"))
+        else:
+            self._post(self.set_status, "加载更多推荐…")
+        try:
+            items, nxt = fetch_recommend(self.app.api, next_url=next_url, limit=10)
+        except AuthError:
+            self._post(self.app.require_login)
+            return
+        except RiskBlocked as exc:
+            self._post(self.fail, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
+            return
+        except ApiError as exc:
+            self._post(self.fail, f"加载失败：{exc}", "按 r 重试")
+            return
+        self._post(self.apply_feed, [row_from_feed(i) for i in items], nxt, next_url is not None)
+
+    def apply_feed(self, rows: list[Row], next_url: str | None, append: bool) -> None:
+        self.busy = False
+        self.feed_next = next_url
+        added: list[Row] = []
+        for row in rows:
+            if row.key in self.feed_keys:
+                continue
+            self.feed_keys.add(row.key)
+            added.append(row)
+        if not append:
+            self.feed_rows = added
+        else:
+            self.feed_rows.extend(added)
+        if self.mode != "feed":
+            return
+        if not self.feed_rows:
+            self.query_one("#list", ListView).clear()
+            self.show_message(Text("推荐是空的，按 r 重试", style="dim"))
+            self.set_status("推荐为空")
+            return
+        self.fill_rows(select=0 if not append else self.query_one("#list", ListView).index)
+        more = " · 还有更多" if self.feed_next else ""
+        self.set_status(f"推荐 {len(self.feed_rows)} 条 · 更新于 {self._stamp()}{more}")
+
+    # ---- 列表 ----
 
     def fill_rows(self, select: int | None = None) -> None:
         """按当前列表宽度重排每一行（窗口变窄/变宽时会重排）。"""
@@ -137,22 +259,18 @@ class HomeScreen(Screen):
         keep = select if select is not None else (lv.index or 0)
         width = max(16, lv.size.width - 2)
         lv.clear()
-        for index, item in enumerate(self.items, 1):
-            lv.append(ListItem(Label(self._row_text(index, item, width))))
-        if self.items:
-            lv.index = min(keep, len(self.items) - 1)
+        for index, row in enumerate(self.rows, 1):
+            lv.append(ListItem(Label(self._row_text(index, row, width))))
+        if self.rows:
+            lv.index = min(max(0, keep or 0), len(self.rows) - 1)
             self.update_preview(lv.index or 0)
 
-    def _row_text(self, index: int, item: HotItem, width: int) -> Text:
-        """序号 + 标题（最多两行）+ 热度（单独一行）。
-
-        每条固定 2~3 行：标题一行时共 2 行；标题两行时共 3 行。
-        中文按 2 格计算，过长用省略号，不会切在半个字上。
-        """
+    def _row_text(self, index: int, row: Row, width: int) -> Text:
+        """序号 + 标题（最多两行）+ 一行元信息。"""
         prefix = f"{index:>2} "
         indent = " " * cell_len(prefix)
         inner = width - cell_len(prefix)
-        first, second = split_two_lines(item.title, inner)
+        first, second = split_two_lines(row.title, inner)
 
         text = Text()
         text.append(prefix, style="dim")
@@ -163,57 +281,60 @@ class HomeScreen(Screen):
             text.append(indent, style="dim")
             text.append(second)
 
-        if item.heat:
+        if row.list_meta:
+            meta = row.list_meta
+            if cell_len(meta) > inner:
+                cut = Text(meta)
+                cut.truncate(inner, overflow="ellipsis")
+                meta = cut.plain
             text.append("\n")
             text.append(indent, style="dim")
-            text.append(item.heat, style="dim")
+            text.append(meta, style="dim")
         return text
 
     def on_resize(self, event) -> None:
-        if self.items:
+        if self.rows:
             self.fill_rows()
 
     # ---- 预览 ----
 
     def update_preview(self, index: int) -> None:
-        if not (0 <= index < len(self.items)):
+        rows = self.rows
+        if not (0 <= index < len(rows)):
             return
-        item = self.items[index]
+        row = rows[index]
         self._preview_seq += 1
         seq = self._preview_seq
         self.hide_image()
 
         body = Text()
-        body.append(item.title + "\n\n", style="bold")
+        body.append(row.title + "\n\n", style="bold")
 
-        meta = []
-        if item.heat:
-            meta.append(item.heat)
-        if item.answers:
-            meta.append(f"{format_count(item.answers)} 回答")
-        if item.followers:
-            meta.append(f"{format_count(item.followers)} 关注")
-        if meta:
-            body.append(" · ".join(meta) + "\n\n", style="dim")
+        if row.author:
+            body.append_text(avatar(row.author))
+            body.append(row.author, style="bold")
+            if row.info:
+                body.append("  " + row.info, style="dim")
+            body.append("\n\n")
+        elif row.info:
+            body.append(row.info + "\n\n", style="dim")
 
-        excerpt = " ".join(item.excerpt.split())  # 摘要里可能带换行，先压平
+        excerpt = " ".join(row.excerpt.split())
         if excerpt:
-            if len(excerpt) > 90:
-                excerpt = excerpt[:90].rstrip() + "…"
+            if len(excerpt) > 140:
+                excerpt = excerpt[:140].rstrip() + "…"
             body.append(excerpt + "\n\n", style="dim")
 
-        if item.image_url:
+        if row.image_url:
             if self._image_cls is None:
-                body.append(
-                    f"[图片] {inline.describe(self._protocol)}，按 o 打开\n\n",
-                    style="dim",
-                )
+                body.append(f"[图片] {inline.describe(self._protocol)}，按 o 打开\n\n", style="dim")
             elif self.app.config.image_mode != "thumb":
                 body.append("[图片] 已在设置里关闭，按 o 打开\n\n", style="dim")
 
-        body.append("Enter 查看回答\n", style="dim")
-        url = f"zhihu.com/question/{item.qid}"
-        budget = max(12, self.query_one("#preview").size.width - 3)
+        body.append(row.hint + "\n", style="dim")
+        url = row.url
+        # 预览区有左边框 + 左右内边距，留 5 格余量，避免 URL 折行
+        budget = max(12, self.query_one("#preview").size.width - 5)
         if cell_len(url) > budget:
             cut = Text(url)
             cut.truncate(budget, overflow="ellipsis")
@@ -222,11 +343,11 @@ class HomeScreen(Screen):
 
         self.query_one("#preview-body", Static).update(body)
 
-        if item.image_url and self._image_cls is not None and self.app.config.image_mode == "thumb":
+        if row.image_url and self._image_cls is not None and self.app.config.image_mode == "thumb":
             if self._image_timer is not None:
                 self._image_timer.stop()
             # 选中 0.25 秒后还没换走，才去下载并画图
-            self._image_timer = self.set_timer(0.25, lambda: self.load_image(item.image_url, seq))
+            self._image_timer = self.set_timer(0.25, lambda: self.load_image(row.image_url, seq))
 
     # ---- 图片（终端图形协议） ----
 
@@ -344,43 +465,64 @@ class HomeScreen(Screen):
     # ---- 交互 ----
 
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
-        if event.list_view.index is not None:
-            self.update_preview(event.list_view.index)
+        index = event.list_view.index
+        if index is None:
+            return
+        self.update_preview(index)
+        # 推荐流滚到底自动续拉
+        if self.mode == "feed" and index >= len(self.rows) - 1 and self.feed_next and not self.busy:
+            self.load_feed(self.feed_next)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         self.action_open()
 
     def action_open(self) -> None:
-        index = self.query_one("#list", ListView).index or 0
-        if 0 <= index < len(self.items):
-            item = self.items[index]
-            self.app.push_screen(ReaderScreen(item.qid, item.title))
+        lv = self.query_one("#list", ListView)
+        index = lv.index or 0
+        if not (0 <= index < len(self.rows)):
+            return
+        row = self.rows[index]
+        if row.kind in ("hot", "answer") and row.qid:
+            self.app.push_screen(ReaderScreen(row.qid, row.title))
+        else:
+            self.app.open_url(row.url)
+            self.set_status("文章阅读页后续接入，先在浏览器打开")
 
     def action_reload(self) -> None:
         if self.mode == "hot":
             self.load_hot()
         else:
-            self.set_status("推荐流在下一步接入")
+            self.feed_rows = []
+            self.feed_keys = set()
+            self.feed_next = None
+            self.load_feed()
 
     def action_tab_hot(self) -> None:
         self.mode = "hot"
         self.render_tabs()
-        if self.items:
+        if self.hot_rows:
+            self.fill_rows(select=self.query_one("#list", ListView).index)
             self.query_one("#list", ListView).focus()
         else:
             self.load_hot()
 
     def action_tab_feed(self) -> None:
-        self.set_status("推荐流在下一步接入")
+        self.mode = "feed"
+        self.render_tabs()
+        if self.feed_rows:
+            self.fill_rows(select=self.query_one("#list", ListView).index)
+            self.query_one("#list", ListView).focus()
+        else:
+            self.load_feed()
 
     def action_open_image(self) -> None:
         """打开原图：优先本地缓存（不重新下载，离线也能看）。"""
         lv = self.query_one("#list", ListView)
         index = lv.index or 0
-        if not (0 <= index < len(self.items)) or not self.items[index].image_url:
+        if not (0 <= index < len(self.rows)) or not self.rows[index].image_url:
             self.set_status("这条没有配图")
             return
-        url = self.items[index].image_url
+        url = self.rows[index].image_url
         cached = images.cache_path(url)
         self.app.open_url(cached.as_uri() if cached.exists() else url)
 

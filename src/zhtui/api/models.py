@@ -129,6 +129,66 @@ def _qid_of(raw: dict[str, Any], target: dict[str, Any]) -> str:
 
 
 @dataclass(slots=True)
+class FeedItem:
+    """推荐流条目（回答或文章）。"""
+
+    kind: str = "answer"        # answer | article
+    item_id: str = ""
+    qid: str = ""
+    title: str = ""
+    author: str = ""
+    excerpt: str = ""
+    votes: int = 0
+    comments: int = 0
+    created: int = 0
+    image_url: str = ""
+    url: str = ""
+
+    @property
+    def key(self) -> str:
+        return f"{self.kind}:{self.item_id}"
+
+    @classmethod
+    def from_raw(cls, raw: dict[str, Any]) -> "FeedItem | None":
+        target = raw.get("target")
+        if not isinstance(target, dict):
+            return None
+        kind = str(target.get("type") or "")
+        if kind not in ("answer", "article"):
+            return None
+
+        item_id = str(target.get("id") or "")
+        if not item_id:
+            return None
+        author = target.get("author") if isinstance(target.get("author"), dict) else {}
+        question = target.get("question") if isinstance(target.get("question"), dict) else {}
+
+        if kind == "answer":
+            qid = str(question.get("id") or "")
+            title = _text(question.get("title"))
+            url = f"https://www.zhihu.com/question/{qid}/answer/{item_id}"
+        else:
+            qid = ""
+            title = _text(target.get("title"))
+            url = f"https://zhuanlan.zhihu.com/p/{item_id}"
+
+        item = cls(
+            kind=kind,
+            item_id=item_id,
+            qid=qid,
+            title=title or _text(target.get("excerpt")) or "(无标题)",
+            author=_text(author.get("name")) or "匿名用户",
+            excerpt=_text(target.get("excerpt")) or _text(target.get("excerpt_new")),
+            votes=_int(target.get("voteup_count")),
+            comments=_int(target.get("comment_count")),
+            created=_int(target.get("created_time")),
+            image_url=_text(target.get("thumbnail")) or _text(target.get("image_url")),
+            url=url,
+        )
+        return item if item.title else None
+
+
+@dataclass(slots=True)
 class Author:
     name: str = "匿名用户"
     url_token: str = ""
