@@ -316,12 +316,15 @@ class HomeScreen(Screen):
         index = min(max(0, index), len(view.children) - 1)
         if view.index != index:
             view.index = index
-        # watch_index 有时来不及生效，这里直接把高亮类打上
-        for position, child in enumerate(view.children):
-            child.set_class(position == index, "-highlight")
+        self._apply_highlight(mode, index)
         self.selection[mode] = index
         if mode == self.mode:
             self.update_preview(index)
+
+    def _apply_highlight(self, mode: str, index: int) -> None:
+        """watch_index 有时来不及生效，直接把高亮类打上（只动类，不改选中）。"""
+        for position, child in enumerate(self.view(mode).children):
+            child.set_class(position == index, "-highlight")
 
     def append_rows(self, mode: str, added: list[Row]) -> None:
         """把新一页追加到列表末尾，保持当前选中项与滚动位置。"""
@@ -358,6 +361,7 @@ class HomeScreen(Screen):
             target = min(max(0, keep or 0), len(rows) - 1)
             lv.index = target
             self.selection[mode] = target
+            self._apply_highlight(mode, target)
             if mode == self.mode:
                 self.update_preview(target)
             self.call_after_refresh(self._restore_selection, mode, target)
