@@ -130,6 +130,7 @@ class HomeScreen(Screen):
         # 两个标签各自记住自己的选中位置，互不影响
         self.selection: dict[str, int] = {"feed": 0, "hot": 0}
         self._restore_key = ""   # 刷新前选中的那条（按 key 记，刷新后找回来）
+        self._restore_index = 0    # key 找不回来时，退回按原来的位置选
         self.feed_expanded: set[str] = set()
         self.busy = False
         self._preview_seq = 0
@@ -358,13 +359,15 @@ class HomeScreen(Screen):
                 self.set_timer(0.01, lambda: self._restore_by_key(mode, attempt + 1))
             return
         self._restore_key = ""
+        target = min(max(0, self._restore_index), len(rows) - 1) if rows else 0
         for index, row in enumerate(rows):
             if row.key == key:
-                self._apply_highlight(mode, index)
-                self.selection[mode] = index
-                if mode == self.mode:
-                    self.update_preview(index)
-                return
+                target = index
+                break
+        self._apply_highlight(mode, target)
+        self.selection[mode] = target
+        if mode == self.mode:
+            self.update_preview(target)
 
     def _restore_selection(self, mode: str, index: int, attempt: int = 0) -> None:
         if not self.is_mounted:
@@ -780,6 +783,8 @@ class HomeScreen(Screen):
             self.show_guest()
             return
         self._restore_key = self._current_key(self.mode)
+        index = self.view(self.mode).index
+        self._restore_index = index if index is not None else 0
         if self.mode == "hot":
             self.load_hot()
         else:

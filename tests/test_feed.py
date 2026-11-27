@@ -745,3 +745,97 @@ def test_refresh_keeps_selected_item(monkeypatch: pytest.MonkeyPatch) -> None:
             assert app.screen.feed_rows[10].key == key, "刷新后仍选中同一条"
 
     asyncio.run(go())
+
+def _feed_page(start: int, n: int = 6) -> list[FeedItem]:
+    return [
+        FeedItem.from_raw(
+            {
+                "target": {
+                    "type": "answer",
+                    "id": start + i,
+                    "excerpt": "摘要",
+                    "content": "<p>正文</p>",
+                    "author": {"name": f"作者{start + i}"},
+                    "question": {"id": start + i, "title": f"问题{start + i}"},
+                }
+            }
+        )
+        for i in range(n)
+    ]
+
+
+def test_refresh_keeps_index_when_content_changes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """推荐刷新后内容全换了（key 对不上），选中位置也要留在原处。"""
+    from zhtui.app import ZhtuiApp
+
+    state = {"round": 0}
+
+    def fetch(client, next_url=None, limit=10):
+        base = 1 if state["round"] == 0 else 100
+        return (_feed_page(base), "p2") if next_url is None else (_feed_page(base + 6), None)
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr("zhtui.ui.home.fetch_recommend", fetch)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            view = app.screen.query_one("#list-feed")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 12:
+                    break
+            view.index = 8
+            await pilot.pause()
+            old_key = app.screen.feed_rows[8].key
+
+            state["round"] = 1
+            await pilot.press("r")
+            for _ in range(200):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 12 and app.screen.feed_rows[0].key.startswith("answer:1"):
+                    break
+            await pilot.pause()
+
+            assert view.index == 8, "内容变了也要停在原来的位置"
+            assert app.screen.feed_rows[8].key != old_key, "这一轮确实是新内容"
+
+    asyncio.run(go())
+
+
+def test_hot_refresh_keeps_index(monkeypatch: pytest.MonkeyPatch) -> None:
+    """热榜刷新后选中位置保持不变。"""
+    from zhtui.api.models import HotItem
+    from zhtui.app import ZhtuiApp
+
+    items = [HotItem(qid=str(i), title=f"热榜问题{i}", heat=f"{i} 万热度") for i in range(1, 21)]
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: items)
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([], None)
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            await pilot.press("2")
+            view = app.screen.query_one("#list-hot")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 20:
+                    break
+            view.index = 12
+            await pilot.pause()
+
+            await pilot.press("r")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.selection["hot"] == 12 and len(view.children) >= 20:
+                    break
+            await pilot.pause()
+            assert view.index == 12
+
+    asyncio.run(go())
