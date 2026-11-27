@@ -126,7 +126,7 @@ class ZhtuiApp(App):
     }
     #list ListItem.-highlight {
         background: transparent;
-        border-left: solid $primary;
+        border-left: heavy $primary;
     }
     #list ListItem.-highlight Label {
         background: transparent;
@@ -181,7 +181,7 @@ class ZhtuiApp(App):
     }
     #answers ListItem.-highlight {
         background: transparent;
-        border-left: solid $primary;
+        border-left: heavy $primary;
     }
     #answers ListItem.-highlight Label {
         background: transparent;
@@ -207,7 +207,7 @@ class ZhtuiApp(App):
     }
     #comments ListItem.-highlight {
         background: transparent;
-        border-left: solid $primary;
+        border-left: heavy $primary;
     }
     #comments ListItem.-highlight Label {
         background: transparent;
