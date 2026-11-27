@@ -172,8 +172,8 @@ class ReaderScreen(Screen):
             meta.append(when)
         if meta:
             text.append("  " + " · ".join(meta), style=muted)
-        # 作者与正文之间空一行（比回答之间的间距小）
-        text.append("\n\n")
+        # 作者与正文之间不留空行（间距减半）
+        text.append("\n")
 
         if expanded:
             start = len(text)
@@ -184,7 +184,7 @@ class ReaderScreen(Screen):
             if len(excerpt) > EXCERPT_CHARS:
                 excerpt = excerpt[:EXCERPT_CHARS].rstrip() + "…"
             text.append(excerpt or "(空)", style=muted)
-        text.append("\n\n")  # 回答之间留两行空，和作者/正文间距拉开层次
+        text.append("\n")  # 回答之间留一行空
         return text
 
     def update_status(self) -> None:

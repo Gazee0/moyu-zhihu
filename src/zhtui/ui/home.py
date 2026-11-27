@@ -308,16 +308,16 @@ class HomeScreen(Screen):
             text.append("\n")
             text.append(indent, style=muted)
             text.append(second, style=f"bold {heading}")
-        # 标题 → 用户名：空一行（x）
-        text.append("\n\n")
+        # 标题 → 用户名：行距减半（x = 0 行）
+        text.append("\n")
 
         # 作者与正文左对齐（不再缩进到标题下面）
         text.append_text(avatar(row.author or "?"))
         text.append(row.author or "匿名用户", style=f"bold {name}")
         if row.info:
             text.append("  " + row.info, style=muted)
-        # 用户名 → 正文：空一行（x）
-        text.append("\n\n")
+        # 用户名 → 正文：同样是 0 行
+        text.append("\n")
 
         if expanded:
             start = len(text)
@@ -335,8 +335,8 @@ class HomeScreen(Screen):
                 text.stylize(muted, start, len(text))
             else:
                 text.append("(无内容)", style=muted)
-        # 条目之间：空两行（2x）
-        text.append("\n\n")
+        # 条目之间：空一行（2x → 1）
+        text.append("\n")
         return text
 
     def _hot_text(self, index: int, row: Row, width: int) -> Text:
