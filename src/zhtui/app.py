@@ -119,6 +119,18 @@ class ZhtuiApp(App):
     }
     /* Label 默认按内容撑宽，必须钉成 100% 才会按列表宽度换行 */
     #list Label { width: 100%; text-wrap: nowrap; }
+    /* 选中项不用整行底色，统一用左侧竖线 */
+    #list ListItem {
+        background: transparent;
+        border-left: blank $surface;
+    }
+    #list ListItem.-highlight {
+        background: transparent;
+        border-left: solid $primary;
+    }
+    #list ListItem.-highlight Label {
+        background: transparent;
+    }
     #preview {
         width: 1fr;
         border-left: solid $panel;

@@ -276,7 +276,7 @@ class HomeScreen(Screen):
         """按当前列表宽度重排每一行（窗口变窄/变宽时会重排）。"""
         lv = self.query_one("#list", ListView)
         keep = select if select is not None else (lv.index or 0)
-        width = max(16, lv.size.width - 2)
+        width = max(16, lv.size.width - 3)
         lv.clear()
         for index, row in enumerate(self.rows, 1):
             lv.append(ListItem(Label(self._row_text(index, row, width))))
@@ -588,7 +588,7 @@ class HomeScreen(Screen):
         else:
             self.feed_expanded.add(row.key)
         # 只重绘这一条，保住选中态
-        width = max(16, lv.size.width - 2)
+        width = max(16, lv.size.width - 3)
         item = lv.children[index]
         item.query_one("Label").update(self._row_text(index + 1, row, width))
         item.refresh(layout=True)
