@@ -91,10 +91,10 @@ def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
             for _ in range(80):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                children = app.screen.query_one("#list").children
+                children = app.screen.query_one("#list-hot").children
                 if children and children[0].size.height:
                     break
-            children = app.screen.query_one("#list").children
+            children = app.screen.query_one("#list-hot").children
             assert len(children) == 2
             # 长标题：两行标题 + 一行热度 = 3 行
             assert children[0].size.height == 3, "长标题应占三行（含热度行）"

@@ -128,6 +128,9 @@ class HomeScreen(Screen):
         self._protocol = inline.detect()
         self._image_cls = _image_class(self._protocol)
 
+    def view(self, mode: str | None = None) -> ListView:
+        return self.query_one(f"#list-{mode or self.mode}", ListView)
+
     @property
     def rows(self) -> list[Row]:
         return self.hot_rows if self.mode == "hot" else self.feed_rows
@@ -140,7 +143,8 @@ class HomeScreen(Screen):
             yield Static("未登录", id="who")
         yield Static("", classes="gap")
         with Horizontal(id="main"):
-            yield ListView(id="list")
+            yield ListView(id="list-feed")
+            yield ListView(id="list-hot")
             with Vertical(id="preview"):
                 with VerticalScroll(id="preview-scroll"):
                     yield Static(id="preview-body")
@@ -172,7 +176,8 @@ class HomeScreen(Screen):
     def show_guest(self) -> None:
         """未登录时的主屏：不请求接口，引导去设置里登录。"""
         self.remove_class("feed-mode")
-        self.query_one("#list", ListView).clear()
+        self.query_one("#list-feed", ListView).clear()
+        self.query_one("#list-hot", ListView).clear()
         self.hide_image()
         body = Text()
         body.append("未登录\n\n", style=f"bold {palette.title(self.app)}")
@@ -234,12 +239,12 @@ class HomeScreen(Screen):
         if self.mode != "hot":
             return
         if not rows:
-            self.query_one("#list", ListView).clear()
+            self.view("hot").clear()
             self.show_message(Text("热榜是空的，按 r 重试", style="dim"))
             self.set_status("热榜为空")
             return
         self.remove_class("feed-mode")
-        self.fill_rows(select=self.selection["hot"])
+        self.fill_rows("hot", select=self.selection["hot"])
         self.set_status(f"热榜 {len(rows)} 条 · 更新于 {self._stamp()}")
 
     # ---- 数据：推荐 ----
@@ -281,47 +286,80 @@ class HomeScreen(Screen):
         if self.mode != "feed":
             return
         if not self.feed_rows:
-            self.query_one("#list", ListView).clear()
+            self.view("feed").clear()
             self.show_message(Text("推荐是空的，按 r 重试", style="dim"))
             self.set_status("推荐为空")
             return
-        view = self.query_one("#list", ListView)
+        view = self.view("feed")
         if append and view.children:
             # 续页只追加，不重建列表，选中态/竖线不会丢
-            self.append_rows(added)
+            self.append_rows("feed", added)
         else:
-            self.fill_rows(select=self.selection["feed"])
+            self.fill_rows("feed", select=self.selection["feed"])
         self.refresh_status_after_feed()
 
     # ---- 列表 ----
 
-    def append_rows(self, added: list[Row]) -> None:
+    def _restore_selection(self, mode: str, index: int, attempt: int = 0) -> None:
+        view = self.view(mode)
+        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        # clear()/append() 是异步的：children 数量对不上说明还在换血，下一帧再来
+        if len(view.children) != len(rows) or not rows:
+            if attempt < 5:
+                self.call_after_refresh(self._restore_selection, mode, index, attempt + 1)
+            return
+        index = min(max(0, index), len(view.children) - 1)
+        if view.index != index:
+            view.index = index
+        # watch_index 有时来不及生效，这里直接把高亮类打上
+        for position, child in enumerate(view.children):
+            child.set_class(position == index, "-highlight")
+        self.selection[mode] = index
+        if mode == self.mode:
+            self.update_preview(index)
+
+    def append_rows(self, mode: str, added: list[Row]) -> None:
         """把新一页追加到列表末尾，保持当前选中项与滚动位置。"""
-        view = self.query_one("#list", ListView)
-        width = max(16, view.size.width - 4)
+        view = self.view(mode)
+        width = self.list_width(mode)
         start = len(view.children)
         for offset, row in enumerate(added, 1):
-            view.append(ListItem(Label(self._row_text(start + offset, row, width))))
+            view.append(ListItem(Label(self._row_text(mode, start + offset, row, width))))
 
     def refresh_status_after_feed(self) -> None:
         more = " · 还有更多" if self.feed_next else ""
         self.set_status(f"推荐 {len(self.feed_rows)} 条 · 更新于 {self._stamp()}{more}")
 
-    def fill_rows(self, select: int | None = None) -> None:
-        """按当前列表宽度重排每一行（窗口变窄/变宽时会重排）。"""
-        lv = self.query_one("#list", ListView)
-        keep = select if select is not None else (lv.index or 0)
-        width = max(16, lv.size.width - 4)
-        lv.clear()
-        for index, row in enumerate(self.rows, 1):
-            lv.append(ListItem(Label(self._row_text(index, row, width))))
-        if self.rows:
-            lv.index = min(max(0, keep or 0), len(self.rows) - 1)
-            self.update_preview(lv.index or 0)
+    def list_width(self, mode: str) -> int:
+        """列表可用宽度；视图刚切显示时 size 可能还是 0，用屏宽兜底。"""
+        lv = self.view(mode)
+        available = lv.size.width
+        if available < 20:
+            available = (
+                self.size.width if mode == "feed" else max(20, int(self.size.width * 0.45))
+            )
+        return max(16, available - 4)
 
-    def _row_text(self, index: int, row: Row, width: int) -> Text:
+    def fill_rows(self, mode: str, select: int | None = None) -> None:
+        """按当前列表宽度重排某一页的每一行（窗口变窄/变宽时会重排）。"""
+        lv = self.view(mode)
+        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        keep = select if select is not None else (lv.index or 0)
+        width = self.list_width(mode)
+        lv.clear()
+        for index, row in enumerate(rows, 1):
+            lv.append(ListItem(Label(self._row_text(mode, index, row, width))))
+        if rows:
+            target = min(max(0, keep or 0), len(rows) - 1)
+            lv.index = target
+            self.selection[mode] = target
+            if mode == self.mode:
+                self.update_preview(target)
+            self.call_after_refresh(self._restore_selection, mode, target)
+
+    def _row_text(self, mode: str, index: int, row: Row, width: int) -> Text:
         """推荐用卡片（标题 + 作者 + 摘要/正文），热榜用三行紧凑样式。"""
-        if self.mode == "feed":
+        if mode == "feed":
             return self._card_text(index, row, width)
         return self._hot_text(index, row, width)
 
@@ -404,7 +442,7 @@ class HomeScreen(Screen):
 
     def on_resize(self, event) -> None:
         if self.rows:
-            self.fill_rows()
+            self.fill_rows(self.mode, select=self.selection[self.mode])
 
     # ---- 预览 ----
 
@@ -551,7 +589,7 @@ class HomeScreen(Screen):
         if index is None:
             return
         # 悬停即选中：高亮和右侧预览始终一致，避免"预览是这条、高亮是那条"
-        view = self.query_one("#list", ListView)
+        view = self.view()
         if view.index != index:
             view.index = index
 
@@ -578,7 +616,7 @@ class HomeScreen(Screen):
         if not isinstance(node, ListItem):
             return None
         try:
-            return list(self.query_one("#list", ListView).children).index(node)
+            return list(self.view().children).index(node)
         except ValueError:
             return None
 
@@ -588,10 +626,13 @@ class HomeScreen(Screen):
         index = event.list_view.index
         if index is None:
             return
-        self.selection[self.mode] = index
+        mode = "feed" if event.list_view.id == "list-feed" else "hot"
+        self.selection[mode] = index
+        if mode != self.mode:
+            return
         self.update_preview(index)
         # 推荐流滚到底自动续拉
-        if self.mode == "feed" and index >= len(self.rows) - 1 and self.feed_next and not self.busy:
+        if mode == "feed" and index >= len(self.rows) - 1 and self.feed_next and not self.busy:
             self.load_feed(self.feed_next)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
@@ -601,7 +642,7 @@ class HomeScreen(Screen):
         if not self.app.session:
             self.set_status("未登录 · 按 s 打开设置登录")
             return
-        lv = self.query_one("#list", ListView)
+        lv = self.view()
         index = lv.index or 0
         if not (0 <= index < len(self.rows)):
             return
@@ -617,7 +658,7 @@ class HomeScreen(Screen):
         if self.mode != "feed":
             self.set_status("热榜没有可展开的内容")
             return
-        lv = self.query_one("#list", ListView)
+        lv = self.view()
         index = lv.index
         if index is None or not (0 <= index < len(self.rows)):
             return
@@ -630,9 +671,9 @@ class HomeScreen(Screen):
         else:
             self.feed_expanded.add(row.key)
         # 只重绘这一条，保住选中态
-        width = max(16, lv.size.width - 4)
+        width = self.list_width("feed")
         item = lv.children[index]
-        item.query_one("Label").update(self._row_text(index + 1, row, width))
+        item.query_one("Label").update(self._row_text(self.mode, index + 1, row, width))
         item.refresh(layout=True)
 
     def action_reload(self) -> None:
@@ -655,9 +696,8 @@ class HomeScreen(Screen):
         self.remove_class("feed-mode")
         self.render_tabs()
         if self.hot_rows:
-            self.fill_rows(select=self.selection["hot"])
-            self.refresh_status()
-            self.query_one("#list", ListView).focus()
+            # 等布局切完再排，宽度才准确
+            self.call_after_refresh(self._show_mode, "hot")
         else:
             self.load_hot()
 
@@ -670,15 +710,18 @@ class HomeScreen(Screen):
         self.hide_image()
         self.render_tabs()
         if self.feed_rows:
-            self.fill_rows(select=self.selection["feed"])
-            self.refresh_status()
-            self.query_one("#list", ListView).focus()
+            self.call_after_refresh(self._show_mode, "feed")
         else:
             self.load_feed()
 
+    def _show_mode(self, mode: str) -> None:
+        self.fill_rows(mode, select=self.selection[mode])
+        self.refresh_status()
+        self.view(mode).focus()
+
     def action_open_image(self) -> None:
         """打开原图：优先本地缓存（不重新下载，离线也能看）。"""
-        lv = self.query_one("#list", ListView)
+        lv = self.view()
         index = lv.index or 0
         if not (0 <= index < len(self.rows)) or not self.rows[index].image_url:
             self.set_status("这条没有配图")
@@ -688,10 +731,10 @@ class HomeScreen(Screen):
         self.app.open_url(cached.as_uri() if cached.exists() else url)
 
     def action_down(self) -> None:
-        self.query_one("#list", ListView).action_cursor_down()
+        self.view().action_cursor_down()
 
     def action_up(self) -> None:
-        self.query_one("#list", ListView).action_cursor_up()
+        self.view().action_cursor_up()
 
     # ---- worker 线程回主线程 ----
 

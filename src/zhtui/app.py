@@ -106,25 +106,27 @@ class ZhtuiApp(App):
     #tabs { width: auto; color: $text-muted; }
     #who { width: 1fr; text-align: right; color: $text-muted; }
     #main { height: 1fr; }
-    #list {
+    /* 两个标签各用一个 ListView：切换只切显示，不重建列表 */
+    #list-feed, #list-hot {
         width: 45%;
         background: $surface;
         border: none;
         padding: 0;
     }
+    #list-feed { display: none; }
     /* Label 默认按内容撑宽，必须钉成 100% 才会按列表宽度换行 */
-    #list Label { width: 100%; text-wrap: nowrap; }
+    #list-feed Label, #list-hot Label { width: 100%; text-wrap: nowrap; }
     /* 选中项不用整行底色，统一用左侧竖线 */
-    #list ListItem {
+    #list-feed ListItem, #list-hot ListItem {
         background: transparent;
         border-left: blank $surface;
         padding-left: 1;
     }
-    #list ListItem.-highlight {
+    #list-feed ListItem.-highlight, #list-hot ListItem.-highlight {
         background: transparent;
         border-left: heavy $primary;
     }
-    #list ListItem.-highlight Label {
+    #list-feed ListItem.-highlight Label, #list-hot ListItem.-highlight Label {
         background: transparent;
     }
     #preview {
@@ -133,9 +135,10 @@ class ZhtuiApp(App):
     }
     /* 推荐模式：卡片流，不需要右侧预览 */
     HomeScreen.feed-mode #preview { display: none; }
-    HomeScreen.feed-mode #list { width: 100%; }
+    HomeScreen.feed-mode #list-feed { display: block; width: 100%; }
+    HomeScreen.feed-mode #list-hot { display: none; }
     /* 推荐卡片里的正文要自动换行，热榜的标题行才需要 nowrap */
-    HomeScreen.feed-mode #list Label { text-wrap: wrap; }
+    HomeScreen.feed-mode #list-feed Label { text-wrap: wrap; }
     #preview-scroll {
         width: 1fr;
         height: 1fr;

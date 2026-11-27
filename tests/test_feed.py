@@ -105,7 +105,7 @@ def run_home(monkeypatch: pytest.MonkeyPatch, hot, feed, actions=None):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
                 try:
-                    if app.screen.query_one("#list").children:
+                    if app.screen.query_one("#list-feed").children:
                         break
                 except Exception:
                     continue
@@ -129,7 +129,7 @@ def test_switch_to_feed(monkeypatch: pytest.MonkeyPatch) -> None:
             await asyncio.sleep(0.02)
             if "推荐" in app.screen.query_one("#statusbar").content.plain:
                 break
-        rows = app.screen.query_one("#list").children
+        rows = app.screen.query_one("#list-feed").children
         assert len(rows) == 1
         first = rows[0].query_one("Label").content.plain
         assert "如果有机会移民" in first
@@ -152,19 +152,19 @@ def test_feed_dedupes_on_append(monkeypatch: pytest.MonkeyPatch) -> None:
         for _ in range(60):
             await pilot.pause()
             await asyncio.sleep(0.02)
-            if app.screen.query_one("#list").children:
+            if app.screen.query_one("#list-feed").children:
                 break
         # 触发翻页：选中最后一条
-        app.screen.query_one("#list").index = 0
+        app.screen.query_one("#list-feed").index = 0
         app.screen.load_feed("next-url")
         for _ in range(80):
             await pilot.pause()
             await asyncio.sleep(0.02)
-            if len(app.screen.query_one("#list").children) == 2:
+            if len(app.screen.query_one("#list-feed").children) == 2:
                 break
         labels = [
             c.query_one("Label").content.plain
-            for c in app.screen.query_one("#list").children
+            for c in app.screen.query_one("#list-feed").children
         ]
         assert len(labels) == 2, "重复条目应被去重"
         assert any("一篇文章的标题" in text for text in labels)
@@ -221,21 +221,21 @@ def test_feed_cards_and_expand(monkeypatch: pytest.MonkeyPatch) -> None:
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if app.screen.query_one("#list").children:
+                if app.screen.query_one("#list-feed").children:
                     break
             await pilot.pause()
 
             # 推荐模式不显示右侧预览
             assert app.screen.query_one("#preview").styles.display == "none"
 
-            first = app.screen.query_one("#list").children[0].query_one("Label").content.plain
+            first = app.screen.query_one("#list-feed").children[0].query_one("Label").content.plain
             assert first.startswith("▸"), "折叠标记"
             assert "卡片标题" in first
             assert "卡片作者" in first
             # 折叠时用完整正文取前两行（excerpt 有时只有半行）
             assert "这是完整正文的第一段内容" in first
 
-            view = app.screen.query_one("#list")
+            view = app.screen.query_one("#list-feed")
             view.index = 0
             await pilot.pause()
             await pilot.press("space")
@@ -272,7 +272,7 @@ def test_status_follows_tab(monkeypatch: pytest.MonkeyPatch) -> None:
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if app.screen.query_one("#list").children:
+                if app.screen.query_one("#list-feed").children:
                     break
             await pilot.pause()
             await pilot.press("1")
@@ -316,9 +316,9 @@ def test_append_keeps_selection(monkeypatch: pytest.MonkeyPatch) -> None:
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if app.screen.query_one("#list").children:
+                if app.screen.query_one("#list-feed").children:
                     break
-            view = app.screen.query_one("#list")
+            view = app.screen.query_one("#list-feed")
             assert view.index == 0
             assert "-highlight" in view.children[0].classes
 
@@ -357,39 +357,42 @@ def test_tabs_keep_independent_selection(monkeypatch: pytest.MonkeyPatch) -> Non
     async def go():
         app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         async with app.run_test(size=(100, 40)) as pilot:
-            view = app.screen.query_one("#list")
+            feed_view = app.screen.query_one("#list-feed")
+            hot_view = app.screen.query_one("#list-hot")
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if len(view.children) == 3:
+                if len(feed_view.children) == 3:
                     break
-            view.index = 2
+            feed_view.index = 2
             await pilot.pause()
 
             await pilot.press("2")  # 切热榜
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if len(view.children) == 3 and "热榜1" in view.children[0].query_one("Label").content.plain:
+                if len(hot_view.children) == 3:
                     break
-            view.index = 0
+            hot_view.index = 0
             await pilot.pause()
 
             await pilot.press("1")  # 切回推荐
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if "推荐1" in view.children[0].query_one("Label").content.plain:
+                if feed_view.index == 2 and "-highlight" in feed_view.children[2].classes:
                     break
-            assert view.index == 2, "推荐应记得自己停在第 3 条"
+            assert feed_view.index == 2, "推荐应记得自己停在第 3 条"
+            assert "-highlight" in feed_view.children[2].classes, "推荐的高亮/竖线应恢复"
 
             await pilot.press("2")
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if "热榜1" in view.children[0].query_one("Label").content.plain:
+                if hot_view.index == 0 and "-highlight" in hot_view.children[0].classes:
                     break
-            assert view.index == 0, "热榜应记得自己停在第 1 条"
+            assert hot_view.index == 0, "热榜应记得自己停在第 1 条"
+            assert "-highlight" in hot_view.children[0].classes
         return app
 
     asyncio.run(go())

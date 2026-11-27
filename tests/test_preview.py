@@ -95,17 +95,17 @@ def test_hover_previews_hovered_item(monkeypatch: pytest.MonkeyPatch) -> None:
             for _ in range(80):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if app.screen.query_one("#list").children:
+                if app.screen.query_one("#list-hot").children:
                     break
             await asyncio.sleep(0.6)  # 等鼠标接管生效
-            items = list(app.screen.query("#list ListItem"))
+            items = list(app.screen.query("#list-hot ListItem"))
             # 第一次移动只作为位置基准，第二次才真正触发悬停选中
             await pilot.hover(items[0])
             await pilot.pause()
             await pilot.hover(items[1])
             await pilot.pause()
             hovered = app.screen.query_one("#preview-body").content.plain
-            selected = app.screen.query_one("#list").index
+            selected = app.screen.query_one("#list-hot").index
         return hovered, selected
 
     hovered, selected = asyncio.run(go())
@@ -127,7 +127,7 @@ def test_open_image_action(monkeypatch: pytest.MonkeyPatch) -> None:
             for _ in range(80):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
-                if app.screen.query_one("#list").children:
+                if app.screen.query_one("#list-hot").children:
                     break
             app.open_url = lambda url: opened.append(url)  # type: ignore[method-assign]
             app.screen.action_open_image()
