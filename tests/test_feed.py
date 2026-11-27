@@ -690,3 +690,58 @@ def test_first_page_shows_before_second_arrives(monkeypatch: pytest.MonkeyPatch)
         asyncio.run(go())
     finally:
         release.set()
+
+def test_refresh_keeps_selected_item(monkeypatch: pytest.MonkeyPatch) -> None:
+    """刷新后（两页重新拉）原选中那一条要重新选中，不能被夹到第一页。"""
+    from zhtui.app import ZhtuiApp
+
+    def make(start: int):
+        return [
+            FeedItem.from_raw(
+                {
+                    "target": {
+                        "type": "answer",
+                        "id": start + i,
+                        "excerpt": "摘要",
+                        "content": "<p>正文</p>",
+                        "author": {"name": f"作者{start + i}"},
+                        "question": {"id": start + i, "title": f"问题{start + i}"},
+                    }
+                }
+            )
+            for i in range(6)
+        ]
+
+    def fetch(client, next_url=None, limit=10):
+        if next_url is None:
+            return make(1), "https://x/page2"
+        return make(7), None
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr("zhtui.ui.home.fetch_recommend", fetch)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            view = app.screen.query_one("#list-feed")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 12:
+                    break
+            view.index = 10
+            await pilot.pause()
+            key = app.screen.feed_rows[10].key
+
+            await pilot.press("r")
+            for _ in range(200):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 12 and app.screen.selection["feed"] == 10:
+                    break
+            await pilot.pause()
+
+            assert view.index == 10
+            assert app.screen.feed_rows[10].key == key, "刷新后仍选中同一条"
+
+    asyncio.run(go())

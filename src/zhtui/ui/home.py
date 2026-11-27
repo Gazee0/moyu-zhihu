@@ -129,6 +129,7 @@ class HomeScreen(Screen):
         self.feed_keys: set[str] = set()
         # 两个标签各自记住自己的选中位置，互不影响
         self.selection: dict[str, int] = {"feed": 0, "hot": 0}
+        self._restore_key = ""   # 刷新前选中的那条（按 key 记，刷新后找回来）
         self.feed_expanded: set[str] = set()
         self.busy = False
         self._preview_seq = 0
@@ -255,6 +256,7 @@ class HomeScreen(Screen):
             return
         self.remove_class("feed-mode")
         self.fill_rows("hot", select=self.selection["hot"])
+        self._restore_by_key("hot")
         self.set_status(f"热榜 {len(rows)} 条  更新于 {self._stamp()}")
 
     # ---- 数据：推荐 ----
@@ -327,8 +329,37 @@ class HomeScreen(Screen):
         else:
             self.fill_rows("feed", select=self.selection["feed"])
         self.refresh_status_after_feed()
+        if not more_pending:
+            # 整条刷新链跑完，把刷新前选中的那条找回来（第一页先到时会夹到页尾）
+            self._restore_by_key("feed")
 
     # ---- 列表 ----
+
+    def _current_key(self, mode: str) -> str:
+        """当前选中的是哪一个条目（按 key，不按 index）。"""
+        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        index = self.view(mode).index
+        if index is not None and 0 <= index < len(rows):
+            return rows[index].key
+        return ""
+
+    def _restore_by_key(self, mode: str) -> None:
+        """刷新后把刷新前那条重新选中；它不在新列表里就保持现状。"""
+        key = self._restore_key
+        self._restore_key = ""
+        if not key:
+            return
+        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        view = self.view(mode)
+        if len(view.children) != len(rows):
+            return
+        for index, row in enumerate(rows):
+            if row.key == key:
+                self._apply_highlight(mode, index)
+                self.selection[mode] = index
+                if mode == self.mode:
+                    self.update_preview(index)
+                return
 
     def _restore_selection(self, mode: str, index: int, attempt: int = 0) -> None:
         if not self.is_mounted:
@@ -744,6 +775,7 @@ class HomeScreen(Screen):
         if not self.app.session:
             self.show_guest()
             return
+        self._restore_key = self._current_key(self.mode)
         if self.mode == "hot":
             self.load_hot()
         else:
