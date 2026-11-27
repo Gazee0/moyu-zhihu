@@ -22,6 +22,9 @@ from ..api.models import HotItem, format_count
 from ..render import images, inline
 from .textfit import split_two_lines
 
+THUMB_WIDTH = 32      # 缩略图最大列数
+THUMB_MAX_ROWS = 9    # 缩略图最大行数
+
 
 class HomeScreen(Screen):
     BINDINGS = [
@@ -246,13 +249,20 @@ class HomeScreen(Screen):
             return
         try:
             widget.image = image
-            width = max(12, self.query_one("#preview").size.width - 2)
+            # 缩略图，不铺满：最多 32 列、9 行，跟网页版一个观感
+            pane = self.query_one("#preview").size.width
+            width = max(10, min(THUMB_WIDTH, pane - 2))
             from textual_image.widget import get_cell_size
 
             cell = get_cell_size()
             ratio = image.height / image.width if image.width else 0.5
-            rows = round(width * ratio * (cell.width / cell.height))
-            widget.styles.height = max(3, min(rows, 24))
+            # 先按宽度算高度；若超过行数上限，再按高度反推宽度，保持比例不变形
+            rows = round(ratio * width * cell.width / cell.height)
+            if rows > THUMB_MAX_ROWS:
+                rows = THUMB_MAX_ROWS
+                width = max(6, round(rows * cell.height / cell.width / ratio))
+            widget.styles.width = width
+            widget.styles.height = max(3, rows)
             widget.styles.display = "block"
             try:
                 self.query_one("#image-hint", Static).styles.display = "block"
