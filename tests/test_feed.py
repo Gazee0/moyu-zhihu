@@ -235,7 +235,8 @@ def test_feed_cards_and_expand(monkeypatch: pytest.MonkeyPatch) -> None:
             assert first.startswith("▸"), "折叠标记"
             assert "卡片标题" in first
             assert "卡片作者" in first
-            assert "这是摘要" in first
+            # 折叠时用完整正文取前两行（excerpt 有时只有半行）
+            assert "这是完整正文的第一段内容" in first
 
             view = app.screen.query_one("#list")
             view.index = 0

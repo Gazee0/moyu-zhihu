@@ -315,12 +315,20 @@ class HomeScreen(Screen):
         if expanded:
             body = html_render.render(row.content_html)
             text.append_text(clip_display_lines(body, 200, inner))
-        elif row.excerpt:
-            body = html_render.render(_escape_text(row.excerpt))
-            # 卡片里摘要最多两行，太长就靠空格展开
-            text.append_text(clip_display_lines(body, 2, inner))
         else:
-            text.append("(无摘要)", style="dim")
+            # 用完整正文取前两行：excerpt 字段有时只有半行，撑不满
+            # content 与 excerpt 谁更长用谁：有的条目 content 只有一句话
+            content_plain = " ".join(html_render.plain(row.content_html).split())
+            excerpt_plain = " ".join(row.excerpt.split())
+            plain = (
+                content_plain
+                if cell_len(content_plain) >= cell_len(excerpt_plain)
+                else excerpt_plain
+            )
+            if plain:
+                text.append_text(clip_display_lines(Text(plain), 2, inner))
+            else:
+                text.append("(无内容)", style="dim")
         text.append("\n")
         return text
 
