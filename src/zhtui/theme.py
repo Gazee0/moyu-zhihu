@@ -8,6 +8,13 @@ from __future__ import annotations
 
 from textual.theme import Theme
 
+# Textual 的默认设计变量里 $block-cursor-text-style 是 bold，所以列表"选中项"会整行加粗。
+# 这里统一改成不加粗：选中只用左侧竖线 / 底色提示，字形不作变化。
+NO_BOLD_SELECTION = {
+    "block-cursor-text-style": "none",
+    "block-cursor-blurred-text-style": "none",
+}
+
 LIGHT = Theme(
     name="light",
     primary="#1f5fbf",
@@ -21,6 +28,7 @@ LIGHT = Theme(
     surface="#eceff3",
     panel="#e2e6ec",
     dark=False,
+    variables=dict(NO_BOLD_SELECTION),
 )
 
 DARK = Theme(
@@ -36,6 +44,7 @@ DARK = Theme(
     surface="#1c1f26",
     panel="#262a33",
     dark=True,
+    variables=dict(NO_BOLD_SELECTION),
 )
 
 THEMES: dict[str, Theme] = {"light": LIGHT, "dark": DARK}

@@ -189,8 +189,9 @@ class HomeScreen(Screen):
 
     def render_tabs(self) -> None:
         tabs = Text()
-        feed_style = "reverse bold" if self.mode == "feed" else "dim"
-        hot_style = "reverse bold" if self.mode == "hot" else "dim"
+        # 选中的标签只用反白底色，不加粗
+        feed_style = "reverse" if self.mode == "feed" else "dim"
+        hot_style = "reverse" if self.mode == "hot" else "dim"
         tabs.append(" 1 推荐 ", style=feed_style)
         tabs.append("   ")
         tabs.append(" 2 热榜 ", style=hot_style)
