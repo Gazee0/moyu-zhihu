@@ -46,11 +46,13 @@ def run_reader(monkeypatch: pytest.MonkeyPatch, actions=None):
         app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         async with app.run_test(size=(79, 50)) as pilot:
             app.push_screen(ReaderScreen("123", "如何看待这件事？"))
-            for _ in range(80):
+            for _ in range(250):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
                 try:
-                    if app.screen.query_one("#answers").children:
+                    items = app.screen.query_one("#answers").children
+                    # ListItem 的 Label 是异步挂上去的，光有 children 还不够
+                    if items and items[0].query("Label"):
                         break
                 except Exception:
                     continue
@@ -131,11 +133,13 @@ def test_expand_scrolls_item_to_top(monkeypatch: pytest.MonkeyPatch) -> None:
         app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         async with app.run_test(size=(110, 30)) as pilot:
             app.push_screen(ReaderScreen("123", "问题"))
-            for _ in range(80):
+            for _ in range(250):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
                 try:
-                    if app.screen.query_one("#answers").children:
+                    items = app.screen.query_one("#answers").children
+                    # ListItem 的 Label 是异步挂上去的，光有 children 还不够
+                    if items and items[0].query("Label"):
                         break
                 except Exception:
                     continue

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,10 @@ def test_roundtrip_saves_and_loads() -> None:
     assert loaded.valid_shape
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows 的 os.chmod 不映射 POSIX 权限位，stat 读回来是 0666",
+)
 def test_file_permissions_are_0600() -> None:
     save_session(COOKIES, {})
     mode = stat.S_IMODE(os.stat(session_file()).st_mode)
