@@ -29,6 +29,7 @@ class SettingsScreen(Screen):
         with Vertical(id="settings-page"):
             yield Static("设置", id="settings-title")
             yield ListView(id="settings")
+        yield Static("", classes="gap")
         yield Static(id="settings-status")
         yield Footer()
 

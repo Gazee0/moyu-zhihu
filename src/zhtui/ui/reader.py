@@ -55,6 +55,7 @@ class ReaderScreen(Screen):
         with Vertical(id="reader"):
             yield Static(id="question-panel")
             yield ListView(id="answers")
+        yield Static("", classes="gap")
         yield Static(id="reader-status")
         yield Footer()
 

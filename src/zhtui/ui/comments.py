@@ -60,6 +60,7 @@ class CommentsScreen(Screen):
         with Vertical(id="comments-page"):
             yield Static(id="comments-header")
             yield ListView(id="comments")
+        yield Static("", classes="gap")
         yield Static(id="comments-status")
         yield Footer()
 
