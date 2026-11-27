@@ -227,7 +227,7 @@ class HomeScreen(Screen):
     @work(thread=True, exclusive=True, group="hot")
     def load_hot(self) -> None:
         self.busy = True
-        self._post(self.set_status, "热榜加载中…")
+        self._post(self.set_status, "加载中…")
         self._post(self.show_message, Text("加载中…", style="dim"))
         try:
             items = fetch_hot(self.app.api, limit=50)
@@ -262,7 +262,7 @@ class HomeScreen(Screen):
     def load_feed(self, next_url: str | None = None) -> None:
         self.busy = True
         if not self.feed_rows:
-            self._post(self.set_status, "推荐加载中…")
+            self._post(self.set_status, "加载中…")
             self._post(self.show_message, Text("加载中…", style="dim"))
         else:
             self._post(self.set_status, "加载中…")

@@ -65,7 +65,7 @@ class ReaderScreen(Screen):
             self.expanded.add(self.focus.aid)
             self.render_question()
             self.fill_answers(select=0)
-            self.set_status("正在加载其余回答…")
+            self.set_status("加载中…")
         self.load_answers(0)
 
     # ---- 数据 ----
