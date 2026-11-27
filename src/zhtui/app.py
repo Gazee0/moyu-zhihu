@@ -125,6 +125,8 @@ class ZhtuiApp(App):
     /* 推荐模式：卡片流，不需要右侧预览 */
     HomeScreen.feed-mode #preview { display: none; }
     HomeScreen.feed-mode #list { width: 100%; }
+    /* 推荐卡片里的正文要自动换行，热榜的标题行才需要 nowrap */
+    HomeScreen.feed-mode #list Label { text-wrap: wrap; }
     #preview-scroll {
         width: 1fr;
         height: 1fr;
