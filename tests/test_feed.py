@@ -230,7 +230,7 @@ def test_feed_cards_and_expand(monkeypatch: pytest.MonkeyPatch) -> None:
 
             first = app.screen.query_one("#list-feed").children[0].query_one("Label").content.plain
             assert not first.startswith("▸"), "行首不再有三角"
-            assert first.startswith("  1 "), "行首是右对齐的序号"
+            assert first.startswith("1 "), "行首是序号"
             assert "卡片标题" in first
             assert "卡片作者" in first
             # 折叠时用完整正文取前两行（excerpt 有时只有半行）
@@ -248,7 +248,7 @@ def test_feed_cards_and_expand(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             text = view.children[0].query_one("Label").content.plain
             assert not text.startswith("▾"), "展开后也没有三角"
-            assert text.startswith("  1 "), "展开后序号仍对齐"
+            assert text.startswith("1 "), "展开后序号仍在行首"
             assert "这是完整正文的第一段内容" in text
 
         return app

@@ -223,8 +223,8 @@ class ReaderScreen(Screen):
         expanded = answer.aid in self.expanded
         name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
-        # 行首就是序号：右对齐固定宽度，不再用三角标展开态（展开与否看正文长度）
-        text.append(f"{index + 1:>4} ", style=muted)
+        # 行首就是序号，紧跟正文：去掉三角后不留对齐留白
+        text.append(f"{index + 1} ", style=muted)
         text.append_text(avatar(answer.author.name))
         text.append(answer.author.name, style=f"bold {name}")
         meta = []
@@ -253,13 +253,13 @@ class ReaderScreen(Screen):
         return text
 
     def update_status(self) -> None:
-        expanded = len(self.expanded)
         loaded = len(self.answers)
         total = self.question.answer_count
-        # 总数拿得到就显示「已加载 / 总数」，拿不到只显示已加载数
-        loaded_text = f"{loaded} / {total} 个回答" if total and total > loaded else f"{loaded} 个回答"
-        tail = " · 还有更多回答" if self.has_more else ""
-        self.set_status(f"{loaded_text} · 已展开 {expanded} 个{tail}")
+        # 只留「已加载 / 总数 个回答」，展开数和「还有更多」不再占地方
+        if total and total > loaded:
+            self.set_status(f"{loaded} / {total} 个回答")
+        else:
+            self.set_status(f"{loaded} 个回答")
 
     def set_status(self, message: str, *, error: bool = False) -> None:
         style = "bold red" if error else "dim"

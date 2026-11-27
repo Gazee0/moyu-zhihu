@@ -78,7 +78,7 @@ def test_reader_shows_question_and_answers(monkeypatch: pytest.MonkeyPatch) -> N
         assert "-highlight" in items[0].classes, "第一条要有选中竖线"
         first = items[0].query_one("Label").content.plain
         assert "答主甲" in first
-        assert first.startswith("   1 "), "行首是右对齐序号，没有三角"
+        assert first.startswith("1 "), "行首就是序号，不留对齐空白"
         assert "空格展开" not in first
 
     run_reader(monkeypatch, check)
@@ -97,8 +97,8 @@ def test_space_expands_and_collapses(monkeypatch: pytest.MonkeyPatch) -> None:
         await pilot.pause()
         again = view.children[0].query_one("Label").content.plain
 
-        assert collapsed.startswith("   1 ")
-        assert expanded.startswith("   1 "), "展开后行首仍是序号，不是三角"
+        assert collapsed.startswith("1 ")
+        assert expanded.startswith("1 "), "展开后行首仍是序号，不是三角"
         assert "-highlight" in view.children[0].classes, "展开后应仍保持选中态（左侧竖线）"
         assert expanded.count("这是一段很长的回答正文") > collapsed.count("这是一段很长的回答正文")
         assert again.count("这是一段很长的回答正文") == collapsed.count("这是一段很长的回答正文")
@@ -383,7 +383,7 @@ def test_pins_feed_answer_first(monkeypatch: pytest.MonkeyPatch) -> None:
         assert view.index == 0, "进页面时选中项应该是置顶的那条"
         assert "-highlight" in view.children[0].classes, "置顶那条要有选中竖线"
         assert "点进来的正文内容" in first, "置顶那条默认展开，直接看全文"
-        assert first.startswith("   1 "), "置顶那条行首是序号"
+        assert first.startswith("1 "), "置顶那条行首是序号"
         assert "4 / 30 个回答" in screen.query_one("#reader-status").content.plain
 
     run_focus_reader(monkeypatch, focus, body, page=[others[0], focus, others[1], others[2]])

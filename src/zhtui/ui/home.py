@@ -395,8 +395,8 @@ class HomeScreen(Screen):
     def _card_text(self, index: int, row: Row, width: int) -> Text:
         """网页版那种卡片：标题、作者、摘要；展开后直接显示全文。"""
         expanded = row.key in self.feed_expanded and bool(row.content_html)
-        # 行首是序号（右对齐），展开态不靠三角区分：收起是两行摘要，展开是全文
-        prefix = f"{index:>3} "
+        # 行首是序号，紧跟内容；展开态不靠三角区分：收起两行摘要，展开全文
+        prefix = f"{index} "
         indent = " " * cell_len(prefix)
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
@@ -444,7 +444,7 @@ class HomeScreen(Screen):
 
     def _hot_text(self, index: int, row: Row, width: int) -> Text:
         """序号 + 标题（最多两行）+ 一行元信息。"""
-        prefix = f"{index:>3} "
+        prefix = f"{index} "
         indent = " " * cell_len(prefix)
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
