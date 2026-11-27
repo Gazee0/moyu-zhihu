@@ -84,6 +84,13 @@ class ZhtuiApp(App):
         background: $background;
         color: $foreground;
     }
+    /* 滚动条收窄到 1 格，别占掉正文宽度 */
+    * {
+        scrollbar-size-vertical: 1;
+        scrollbar-size-horizontal: 1;
+        scrollbar-color: $panel;
+        scrollbar-background: $surface;
+    }
     #topbar {
         height: 1;
         padding: 0 1;

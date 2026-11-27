@@ -6,6 +6,9 @@ from rich.cells import cell_len
 
 ELLIPSIS = "…"
 
+# 中文排版里不该出现在行首的字符（标点可以"悬挂"在上一行末尾）
+NO_LINE_START = set("，。、；：？！）】》」』’”…·%,.:;?!)]}>")
+
 
 def split_two_lines(text: str, width: int) -> tuple[str, str]:
     """把文本拆成最多两行；第二行放不下时用省略号收尾。
@@ -27,6 +30,11 @@ def split_two_lines(text: str, width: int) -> tuple[str, str]:
             break
         first += char
         used += char_width
+        index += 1
+
+    # 标点落在行首很难看：让它悬挂到上一行末尾（最多溢出 1~2 格）
+    if first and index < len(text) and text[index] in NO_LINE_START:
+        first += text[index]
         index += 1
 
     if index >= len(text):

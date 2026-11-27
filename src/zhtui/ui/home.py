@@ -173,7 +173,13 @@ class HomeScreen(Screen):
         if meta:
             text.append(" · ".join(meta) + "\n\n", style="dim")
         text.append("Enter 查看回答\n", style="dim")
-        text.append(f"zhihu.com/question/{item.qid}", style="dim italic")
+        url = f"zhihu.com/question/{item.qid}"
+        budget = max(12, self.query_one("#preview").size.width - 3)
+        if cell_len(url) > budget:
+            cut = Text(url)
+            cut.truncate(budget, overflow="ellipsis")
+            url = cut.plain
+        text.append(url, style="dim italic")
         self.query_one("#preview-body", Static).update(text)
 
     def show_message(self, message: Text) -> None:

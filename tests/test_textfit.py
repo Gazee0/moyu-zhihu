@@ -45,3 +45,18 @@ def test_second_line_leaves_room_for_ellipsis() -> None:
 def test_pad_to() -> None:
     assert pad_to("ab", 5) == "ab   "
     assert pad_to("甲乙", 3) == "甲乙"  # 已超宽，不截断
+
+
+def test_punctuation_does_not_start_second_line() -> None:
+    """逗号不能跑到行首：应悬挂在上一行末尾。"""
+    title = "如何看待蔡磊进入渐冻症终末期，其妻子称上次与蔡磊见面全程没有说话"
+    first, second = split_two_lines(title, 28)
+    assert first.endswith("，")
+    assert not second.startswith("，")
+
+
+def test_every_width_avoids_leading_punctuation() -> None:
+    title = "一二三，四五六。七八九、十甲乙丙"
+    for width in range(4, 30):
+        _, second = split_two_lines(title, width)
+        assert not (second and second[0] in "，。、；：？！"), f"width={width} -> {second!r}"
