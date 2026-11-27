@@ -305,7 +305,7 @@ class HomeScreen(Screen):
             text.append(second, style="bold")
         text.append("\n")
 
-        text.append(indent, style="dim")
+        # 作者与正文左对齐（不再缩进到标题下面）
         text.append_text(avatar(row.author or "?"))
         text.append(row.author or "匿名用户", style="bold")
         if row.info:
@@ -319,7 +319,6 @@ class HomeScreen(Screen):
             body = html_render.render(_escape_text(row.excerpt))
             text.append_text(clip_display_lines(body, 4, inner))
         else:
-            text.append(indent, style="dim")
             text.append("(无摘要)", style="dim")
         text.append("\n")
         return text
