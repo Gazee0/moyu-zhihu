@@ -164,7 +164,7 @@ class CommentsScreen(Screen):
             text.append("  " + "  ".join(meta), style=muted)
         text.append("\n")
 
-        body = html_render.render(comment.content_html)
+        body = html_render.render(comment.content_html, emphasize=False)
         start = len(text)
         text.append_text(clip_display_lines(body, CONTENT_MAX_LINES, width))
         # 正文不抢眼：只有用户名是高亮的
@@ -187,7 +187,7 @@ class CommentsScreen(Screen):
                 if reply.votes:
                     text.append(f"  ▲{reply.votes}", style=muted)
                 text.append("\n      ", style="")
-                reply_body = html_render.render(reply.content_html)
+                reply_body = html_render.render(reply.content_html, emphasize=False)
                 start = len(text)
                 text.append_text(
                     clip_display_lines(reply_body, REPLY_MAX_LINES, max(10, width - 8))

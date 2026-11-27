@@ -165,7 +165,7 @@ class ReaderScreen(Screen):
             text.append(f"\n{q.follower_count} 关注", style=body)
 
         if q.detail_html:
-            detail = html_render.render(q.detail_html)
+            detail = html_render.render(q.detail_html, emphasize=False)
             detail = clip_display_lines(detail, QUESTION_MAX_LINES, width)
             if detail.plain.strip():
                 text.append("\n")
@@ -240,7 +240,7 @@ class ReaderScreen(Screen):
 
         if expanded:
             start = len(text)
-            text.append_text(html_render.render(answer.content_html))
+            text.append_text(html_render.render(answer.content_html, emphasize=False))
             text.stylize(muted, start, len(text))
         else:
             excerpt = _excerpt(answer.content_html)
