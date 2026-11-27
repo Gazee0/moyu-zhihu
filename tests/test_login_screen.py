@@ -82,7 +82,7 @@ def test_login_screen_offers_browser_and_cookie() -> None:
 
         assert isinstance(app.screen, LoginScreen)
         hint = app.screen.query_one("#login-hint").content.plain
-        assert "b" in hint and "Cookie" in hint
+        assert "w" in hint and "b" in hint and "Cookie" in hint
 
     run_guest(check)
 
@@ -136,12 +136,18 @@ def test_cookie_modal_logs_in_with_valid_cookie() -> None:
 
 def test_browser_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
     """b 从浏览器读取登录态，成功后进主屏。"""
+    from zhtui.auth.browser_cookies import BrowserReport
     from zhtui.ui.home import HomeScreen
 
-    monkeypatch.setattr(
-        "zhtui.ui.login.import_from_browsers",
-        lambda: ({"z_c0": "abc", "_xsrf": "x"}, "Chrome"),
-    )
+    def fake_report():
+        return BrowserReport(
+            cookies={"z_c0": "abc", "_xsrf": "x"},
+            source="Chrome",
+            found=["Chrome (Default)"],
+            has_session=True,
+        )
+
+    monkeypatch.setattr("zhtui.ui.login.import_browser_cookies", fake_report)
 
     async def check(app, pilot):
         await open_login(app, pilot)
@@ -154,5 +160,58 @@ def test_browser_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
         assert isinstance(app.screen, HomeScreen)
         assert app.session is not None
         assert app.session.cookies.get("z_c0") == "abc"
+
+    run_guest(check)
+
+
+def test_window_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """w 走 CDP 窗口登录，拿到 cookie 后进主屏。"""
+    from zhtui.auth.browser_window import WindowLogin
+    from zhtui.ui.home import HomeScreen
+
+    seen: dict = {}
+
+    def fake_capture(*, profile_dir, timeout=300.0, status=None, should_stop=None):
+        seen["profile_dir"] = profile_dir
+        if status:
+            status("正在打开 Chrome 登录窗口…")
+        return WindowLogin(cookies={"z_c0": "from-window", "_xsrf": "x"}, browser="Chrome")
+
+    monkeypatch.setattr("zhtui.ui.login.capture_cookies_via_window", fake_capture)
+
+    async def check(app, pilot):
+        await open_login(app, pilot)
+        await pilot.press("w")
+        for _ in range(120):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if isinstance(app.screen, HomeScreen):
+                break
+        assert isinstance(app.screen, HomeScreen)
+        assert app.session is not None
+        assert app.session.cookies.get("z_c0") == "from-window"
+        assert str(seen["profile_dir"]).endswith("browser-profile")
+
+    run_guest(check)
+
+
+def test_window_login_cancelled_stays_on_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    """w 没拿到 cookie 时留在登录页并提示，不崩。"""
+    from zhtui.ui.login import LoginScreen
+
+    monkeypatch.setattr("zhtui.ui.login.capture_cookies_via_window", lambda **kwargs: None)
+
+    async def check(app, pilot):
+        await open_login(app, pilot)
+        await pilot.press("w")
+        for _ in range(120):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            status = app.screen.query_one("#login-status").content.plain
+            if "没有完成" in status:
+                break
+        assert isinstance(app.screen, LoginScreen)
+        assert "没有完成" in app.screen.query_one("#login-status").content.plain
+        assert app.session is None
 
     run_guest(check)
