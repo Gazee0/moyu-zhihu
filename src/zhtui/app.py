@@ -21,6 +21,7 @@ from textual.widgets import Label, Static
 from . import __version__
 from .api.client import ApiError, AuthError, Client
 from .config import APP_NAME, Config, config_file
+from .render import inline
 from .session import Session, clear_session, load_session
 from .theme import THEMES
 from .ui.home import HomeScreen
@@ -55,7 +56,8 @@ class HelpScreen(ModalScreen):
         ):
             body.append(f"  {keys:<10}", style="bold")
             body.append(f"{desc}\n", style="dim")
-        body.append("\n提示：终端字号由终端模拟器控制，用 Cmd/Ctrl +/- 调整。\n\n", style="dim")
+        body.append("\n提示：终端字号由终端模拟器控制，用 Cmd/Ctrl +/- 调整。\n", style="dim")
+        body.append(f"图片：{inline.describe(inline.detect())}\n\n", style="dim")
 
         body.append("说明\n", style="bold")
         body.append(
@@ -116,10 +118,20 @@ class ZhtuiApp(App):
     #list Label { text-wrap: nowrap; }
     #preview {
         width: 1fr;
-        padding: 0 1;
         border-left: solid $panel;
     }
+    #preview-scroll {
+        width: 1fr;
+        height: 1fr;
+        padding: 0 1;
+    }
     #preview-body { height: auto; padding: 1 1; }
+    #preview-image {
+        width: 1fr;
+        height: 0;
+        display: none;
+        padding: 0 1;
+    }
     #statusbar {
         height: 1;
         padding: 0 1;

@@ -10,6 +10,7 @@ dependencies = [
     "requests>=2.31",
     "qrcode>=7.4",
     "pillow>=10.0",
+    "textual-image>=0.14",
 ]
 
 [project.optional-dependencies]

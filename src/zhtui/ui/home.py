@@ -10,16 +10,16 @@ from datetime import datetime
 from rich.cells import cell_len
 from rich.text import Text
 from textual import work
-from textual.binding import Binding
 from textual.app import ComposeResult
-from textual.containers import Horizontal, VerticalScroll
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_hot
 from ..api.models import HotItem, format_count
-from ..render import images
+from ..render import images, inline
 from .textfit import split_two_lines
 
 
@@ -33,6 +33,7 @@ class HomeScreen(Screen):
         ("s", "app.settings", "设置"),
         ("l", "app.login", "登录"),
         ("m", "app.boss", "老板键"),
+        ("o", "open_image", "图片"),
         Binding("j", "down", "下移", show=False),
         Binding("k", "up", "上移", show=False),
     ]
@@ -43,10 +44,9 @@ class HomeScreen(Screen):
         self.mode = "hot"
         self.busy = False
         self._preview_seq = 0
-        self._head = Text()
-        self._tail = Text()
-        self._thumb: Text | None = None
-        self._thumb_timer = None
+        self._image_timer = None
+        self._protocol = inline.detect()
+        self._image_cls = _image_class(self._protocol)
 
     # ---- 布局 ----
 
@@ -57,8 +57,11 @@ class HomeScreen(Screen):
         yield Static(id="tabs")
         with Horizontal(id="main"):
             yield ListView(id="list")
-            with VerticalScroll(id="preview"):
-                yield Static(id="preview-body")
+            with Vertical(id="preview"):
+                with VerticalScroll(id="preview-scroll"):
+                    yield Static(id="preview-body")
+                if self._image_cls is not None:
+                    yield self._image_cls(id="preview-image")
         yield Static(id="statusbar")
         yield Footer()
 
@@ -169,10 +172,10 @@ class HomeScreen(Screen):
         item = self.items[index]
         self._preview_seq += 1
         seq = self._preview_seq
-        self._thumb = None
+        self.hide_image()
 
-        head = Text()
-        head.append(item.title + "\n\n", style="bold")
+        body = Text()
+        body.append(item.title + "\n\n", style="bold")
 
         meta = []
         if item.heat:
@@ -182,57 +185,85 @@ class HomeScreen(Screen):
         if item.followers:
             meta.append(f"{format_count(item.followers)} 关注")
         if meta:
-            head.append(" · ".join(meta) + "\n\n", style="dim")
+            body.append(" · ".join(meta) + "\n\n", style="dim")
 
         excerpt = " ".join(item.excerpt.split())  # 摘要里可能带换行，先压平
         if excerpt:
             if len(excerpt) > 90:
                 excerpt = excerpt[:90].rstrip() + "…"
-            head.append(excerpt + "\n\n", style="dim")
+            body.append(excerpt + "\n\n", style="dim")
 
-        tail = Text()
-        tail.append("Enter 查看回答\n", style="dim")
+        if item.image_url:
+            if self._image_cls is None:
+                body.append(
+                    f"[图片] {inline.describe(self._protocol)}，按 o 打开\n\n",
+                    style="dim",
+                )
+            elif self.app.config.image_mode != "thumb":
+                body.append("[图片] 已在设置里关闭，按 o 打开\n\n", style="dim")
+
+        body.append("Enter 查看回答\n", style="dim")
         url = f"zhihu.com/question/{item.qid}"
         budget = max(12, self.query_one("#preview").size.width - 3)
         if cell_len(url) > budget:
             cut = Text(url)
             cut.truncate(budget, overflow="ellipsis")
             url = cut.plain
-        tail.append(url, style="dim italic")
+        body.append(url, style="dim italic")
 
-        self._head, self._tail = head, tail
-        self._render_preview()
-
-        # 图片单独异步加载，选中 0.25 秒后还没换走才去下载
-        if item.image_url and self.app.config.image_mode == "thumb":
-            width = max(16, self.query_one("#preview").size.width - 3)
-            if self._thumb_timer is not None:
-                self._thumb_timer.stop()
-            self._thumb_timer = self.set_timer(
-                0.25, lambda: self.load_thumb(item.image_url, seq, width)
-            )
-
-    def _render_preview(self) -> None:
-        body = Text()
-        body.append_text(self._head)
-        if self._thumb is not None:
-            body.append("\n")
-            body.append_text(self._thumb)
-            body.append("\n\n")
-        body.append_text(self._tail)
         self.query_one("#preview-body", Static).update(body)
 
-    @work(thread=True, group="thumb")
-    def load_thumb(self, url: str, seq: int, width: int) -> None:
-        art = images.to_text(url, width, max_rows=10)
-        if art is not None:
-            self._post(self.apply_thumb, art, seq)
+        if item.image_url and self._image_cls is not None and self.app.config.image_mode == "thumb":
+            if self._image_timer is not None:
+                self._image_timer.stop()
+            # 选中 0.25 秒后还没换走，才去下载并画图
+            self._image_timer = self.set_timer(0.25, lambda: self.load_image(item.image_url, seq))
 
-    def apply_thumb(self, art: Text, seq: int) -> None:
+    # ---- 图片（终端图形协议） ----
+
+    @work(thread=True, group="img")
+    def load_image(self, url: str, seq: int) -> None:
+        path = images.fetch(url)
+        if path is None:
+            return
+        try:
+            from PIL import Image as PILImage
+
+            with PILImage.open(path) as raw:
+                image = raw.convert("RGB")
+                image.load()
+        except Exception:
+            return
+        self._post(self.apply_image, image, seq)
+
+    def apply_image(self, image, seq: int) -> None:
         if seq != self._preview_seq:
-            return  # 已经切到别的条目了
-        self._thumb = art
-        self._render_preview()
+            return  # 已经切走
+        try:
+            widget = self.query_one("#preview-image")
+        except Exception:
+            return
+        try:
+            widget.image = image
+            width = max(12, self.query_one("#preview").size.width - 2)
+            from textual_image.widget import get_cell_size
+
+            cell = get_cell_size()
+            ratio = image.height / image.width if image.width else 0.5
+            rows = round(width * ratio * (cell.width / cell.height))
+            widget.styles.height = max(3, min(rows, 24))
+            widget.styles.display = "block"
+        except Exception:
+            self.hide_image()
+
+    def hide_image(self) -> None:
+        try:
+            widget = self.query_one("#preview-image")
+        except Exception:
+            return
+        widget.styles.display = "none"
+        widget.styles.height = 0
+        widget.image = None
 
     def show_message(self, message: Text) -> None:
         self.query_one("#preview-body", Static).update(message)
@@ -268,6 +299,14 @@ class HomeScreen(Screen):
     def action_tab_feed(self) -> None:
         self.set_status("推荐流在下一步接入")
 
+    def action_open_image(self) -> None:
+        lv = self.query_one("#list", ListView)
+        index = lv.index or 0
+        if 0 <= index < len(self.items) and self.items[index].image_url:
+            self.app.open_url(self.items[index].image_url)
+        else:
+            self.set_status("这条没有配图")
+
     def action_down(self) -> None:
         self.query_one("#list", ListView).action_cursor_down()
 
@@ -283,3 +322,13 @@ class HomeScreen(Screen):
             self.app.call_from_thread(fn, *args)
         except RuntimeError:
             pass
+
+
+def _image_class(protocol):
+    """按协议拿 Widget 类；没装 textual-image 或协议不支持时返回 None。"""
+    if protocol is None:
+        return None
+    try:
+        return inline.widget_class(protocol)
+    except Exception:
+        return None

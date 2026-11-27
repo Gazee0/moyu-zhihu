@@ -1,4 +1,4 @@
-"""右侧预览：标题、统计、摘要、配图。"""
+"""右侧预览：标题、统计、摘要、图片提示。"""
 
 from __future__ import annotations
 
@@ -6,14 +6,13 @@ import asyncio
 import time
 
 import pytest
-from rich.text import Text
 
 from zhtui.api.models import HotItem
 from zhtui.config import Config
 from zhtui.session import Session
 
 
-def run_preview(item: HotItem, config: Config, expect: str, monkeypatch, timeout: float = 4.0):
+def run_preview(item: HotItem, config: Config, monkeypatch, timeout: float = 4.0) -> str:
     from zhtui.app import ZhtuiApp
 
     monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [item])
@@ -30,7 +29,7 @@ def run_preview(item: HotItem, config: Config, expect: str, monkeypatch, timeout
                     text = app.screen.query_one("#preview-body").content.plain
                 except Exception:
                     continue
-                if expect in text:
+                if item.title in text:
                     break
         return text
 
@@ -47,37 +46,26 @@ ITEM = HotItem(
 )
 
 
-def test_preview_shows_excerpt_and_image(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[str] = []
-
-    def fake_thumb(url: str, cols: int, max_rows: int = 10) -> Text:
-        calls.append(url)
-        return Text("▀▀▀ 缩略图")
-
-    monkeypatch.setattr("zhtui.ui.home.images.to_text", fake_thumb)
-    text = run_preview(ITEM, Config(), "缩略图", monkeypatch)
-
+def test_preview_shows_meta_and_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
+    text = run_preview(ITEM, Config(), monkeypatch)
     assert "709 万热度" in text
     assert "145 回答" in text
     assert "蔡磊已进入渐冻症终末期" in text
-    assert "▀▀▀ 缩略图" in text
-    assert calls == [ITEM.image_url]
+    assert "zhihu.com/question/2109172404547228699" in text
 
 
-def test_preview_skips_image_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[str] = []
-    monkeypatch.setattr(
-        "zhtui.ui.home.images.to_text",
-        lambda url, cols, max_rows=10: calls.append(url) or Text("▀▀▀"),
-    )
-    text = run_preview(ITEM, Config(image_mode="none"), "蔡磊已进入渐冻症终末期", monkeypatch)
-    assert "蔡磊已进入渐冻症终末期" in text
-    assert calls == []
+def test_preview_hints_when_terminal_lacks_protocol(monkeypatch: pytest.MonkeyPatch) -> None:
+    """测试环境是 dumb 终端：不应该画半块图，而是提示按 o 打开。"""
+    monkeypatch.setattr("zhtui.ui.home.inline.detect", lambda: None)
+    text = run_preview(ITEM, Config(), monkeypatch)
+    assert "不支持内联图片" in text
+    assert "按 o 打开" in text
+    assert "▀" not in text
 
 
-def test_preview_without_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_preview_without_image(monkeypatch: pytest.MonkeyPatch) -> None:
     item = HotItem(qid="2", title="标题二", heat="1 万热度")
-    monkeypatch.setattr("zhtui.ui.home.images.to_text", lambda *a, **k: None)
-    text = run_preview(item, Config(), "标题二", monkeypatch)
+    monkeypatch.setattr("zhtui.ui.home.inline.detect", lambda: None)
+    text = run_preview(item, Config(), monkeypatch)
     assert "标题二" in text
-    assert "zhihu.com/question/2" in text
+    assert "不支持内联图片" not in text

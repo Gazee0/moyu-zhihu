@@ -1,5 +1,5 @@
-"""正文/图片渲染。"""
+"""图片下载与终端内联渲染。"""
 
-from . import images
+from . import images, inline
 
-__all__ = ["images"]
+__all__ = ["images", "inline"]
