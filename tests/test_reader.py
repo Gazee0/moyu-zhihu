@@ -71,8 +71,11 @@ def test_reader_shows_question_and_answers(monkeypatch: pytest.MonkeyPatch) -> N
         assert "如何看待这件事？" in q
         assert "问题描述在此" in q
         assert "42 回答" not in q, "回答数只放底部状态栏，问题区不再重复"
-        items = app.screen.query_one("#answers").children
+        view = app.screen.query_one("#answers")
+        items = view.children
         assert len(items) == 2
+        assert view.index == 0, "进页面默认选中第一条"
+        assert "-highlight" in items[0].classes, "第一条要有选中竖线"
         first = items[0].query_one("Label").content.plain
         assert "答主甲" in first
         assert first.startswith("▸ "), "收起状态用 ▸ 标记"
@@ -377,6 +380,8 @@ def test_pins_feed_answer_first(monkeypatch: pytest.MonkeyPatch) -> None:
         view = screen.query_one("#answers")
         assert [a.aid for a in screen.answers] == ["focus1", "a1", "a2", "a3"]
         first = view.children[0].query_one("Label").content.plain
+        assert view.index == 0, "进页面时选中项应该是置顶的那条"
+        assert "-highlight" in view.children[0].classes, "置顶那条要有选中竖线"
         assert "点进来的正文内容" in first, "置顶那条默认展开，直接看全文"
         assert first.startswith("▾ "), "置顶那条默认是展开状态"
         assert "4 / 30 个回答" in screen.query_one("#reader-status").content.plain

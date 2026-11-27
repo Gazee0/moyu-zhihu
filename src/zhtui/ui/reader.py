@@ -187,8 +187,29 @@ class ReaderScreen(Screen):
         for index, answer in enumerate(self.answers):
             view.append(ListItem(Label(self._answer_text(index, answer, width))))
         if self.answers:
-            view.index = min(keep, len(self.answers) - 1)
+            target = min(keep, len(self.answers) - 1)
+            self._select(target)
+            # append 是异步挂载的，等一帧再补一次，否则高亮可能挂到空列表上
+            self.set_timer(0.01, lambda: self._select_settled(target))
         self.update_status()
+
+    def _select_settled(self, target: int) -> None:
+        """补挂高亮用：期间用户已经移动过选中项就不要覆盖。"""
+        view = self.query_one("#answers", ListView)
+        if view.index is not None and view.index != target:
+            return
+        self._select(target)
+
+    def _select(self, index: int) -> None:
+        """把选中项钉在 index 上（走 ListItem.highlighted 反应式，别直接改 class）。"""
+        view = self.query_one("#answers", ListView)
+        if not self.is_mounted or not view.children:
+            return
+        index = min(max(0, index), len(view.children) - 1)
+        if view.index != index:
+            view.index = index
+        for position, child in enumerate(view.children):
+            child.highlighted = position == index
 
     def append_answers(self, added: list[Answer], start: int) -> None:
         """把新一页追加到末尾，保持当前选中项与滚动位置。"""
