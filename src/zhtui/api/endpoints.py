@@ -175,7 +175,7 @@ def fetch_comments(
     client: Client,
     aid: str,
     *,
-    limit: int = 10,
+    limit: int = 20,
     cursor: str | None = None,
     kind: str = "answer",
 ) -> tuple[list[Comment], str | None, int]:
@@ -203,10 +203,10 @@ def fetch_comments_bulk(
     client: Client,
     aid: str,
     *,
-    pages: int = 10,
+    pages: int = 5,
     kind: str = "answer",
 ) -> tuple[list[Comment], str | None, int]:
-    """把根评论全部拉下来（v5 每页 10 条），供前端按赞排序。
+    """把根评论批量拉下来（每页 20 条，接口按热度排序，前端不再重排）。
 
     kind 决定评论挂在什么内容上：answer → /comment_v5/answers/{id}/…，
     article → /comment_v5/articles/{id}/…。

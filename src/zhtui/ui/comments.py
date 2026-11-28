@@ -27,7 +27,7 @@ from .common import PageMixin, fmt_date
 from . import palette
 from .textfit import clip_display_lines
 
-BULK_PAGES = 10        # 一次最多拉 10 页（每页 10 条）
+BULK_PAGES = 5         # 一次最多拉 5 页（每页 20 条，和网页一致）
 CONTENT_MAX_LINES = 5
 REPLY_MAX_LINES = 2
 
@@ -137,8 +137,7 @@ class CommentsScreen(PageMixin, Screen):
             self.comments.append(comment)
         self.replies.clear()
         self.expanded.clear()
-        # 接口按热度排，这里按爱心（点赞）从多到少再排一次
-        self.comments.sort(key=lambda c: c.votes, reverse=True)
+        # 顺序交给接口（order_by=score，和网页一致），这里不再按点赞重排
         self.fill(select=0)
         if not self.comments:
             self.set_status("还没有评论")
@@ -343,7 +342,6 @@ class CommentsScreen(PageMixin, Screen):
         self.cursor = cursor
         known = {c.cid for c in self.comments}
         self.comments.extend([c for c in batch if c.cid not in known])
-        self.comments.sort(key=lambda c: c.votes, reverse=True)
         self.fill()
         if not batch:
             self.set_status("没有更多评论了")

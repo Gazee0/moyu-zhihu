@@ -80,7 +80,8 @@ def test_comments_list(monkeypatch: pytest.MonkeyPatch) -> None:
     run_comments(monkeypatch, check)
 
 
-def test_comments_sorted_by_votes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_comments_keep_api_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """评论顺序跟接口一致（order_by=score），前端不再按点赞重排。"""
     mixed = [
         Comment(cid="a", author="低赞", content_html="<p>1 赞</p>", votes=1),
         Comment(cid="b", author="高赞", content_html="<p>9 赞</p>", votes=9),
@@ -92,9 +93,9 @@ def test_comments_sorted_by_votes(monkeypatch: pytest.MonkeyPatch) -> None:
             item.query_one("Label").content.plain
             for item in app.screen.query_one("#comments").children
         ]
-        assert "9 赞" in labels[0]
-        assert "5 赞" in labels[1]
-        assert "1 赞" in labels[2]
+        assert "1 赞" in labels[0], labels
+        assert "9 赞" in labels[1], labels
+        assert "5 赞" in labels[2], labels
 
     run_comments(monkeypatch, check, comments=mixed)
 
