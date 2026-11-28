@@ -553,3 +553,35 @@ def test_answer_header_shows_favorites(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "42 收藏" in header.splitlines()[0], header
 
     asyncio.run(go())
+
+
+def test_zero_comment_count_is_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    """评论数为 0 也要显示「0 评论」。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.reader import ReaderScreen
+
+    answers = [
+        Answer(aid="a1", qid="123", author=Author(name="答主甲"), content_html="<p>正文</p>", votes=10)
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, offset=0, limit=10: (QUESTION, answers, False),
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(ReaderScreen("123", "问题"))
+            for _ in range(200):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#answers").children:
+                        break
+                except Exception:
+                    continue
+            await pilot.pause()
+            header = app.screen.query_one("#answers").children[0].query_one("Label").content.plain
+            assert "0 评论" in header.splitlines()[0], header
+
+    asyncio.run(go())

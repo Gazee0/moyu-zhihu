@@ -225,8 +225,7 @@ class ReaderScreen(PageMixin, Screen):
         meta = []
         if answer.votes:
             meta.append(f"▲{answer.votes}")
-        if answer.comments:
-            meta.append(f"{answer.comments} 评论")
+        meta.append(f"{answer.comments} 评论")
         if answer.favlists:
             meta.append(f"{answer.favlists} 收藏")
         when = fmt_date(answer.created)
