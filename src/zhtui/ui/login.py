@@ -17,7 +17,7 @@ from textual.screen import ModalScreen, Screen
 from textual.widgets import Footer, Input, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, Client
-from ..auth.browser_cookies import parse_cookie_text
+from ..auth.cookie_text import parse_cookie_text
 from ..auth.browser_window import capture_cookies_via_window
 from ..config import config_dir
 from ..session import Session, save_session
