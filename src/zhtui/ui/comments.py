@@ -41,6 +41,7 @@ class CommentsScreen(PageMixin, Screen):
         Binding("R", "reload", show=False),
         ("n", "more", "更多回复"),
         ("t", "toggle_order", "切换排序"),
+        ("o", "open_browser", "浏览器打开"),
     ]
 
     def __init__(
@@ -224,6 +225,16 @@ class CommentsScreen(PageMixin, Screen):
         mode = "最新" if self.order_by == "ts" else "默认"
         tail = "  还有更多" if self.cursor else ""
         self.set_status(f"{count} 条评论  排序：{mode}{tail}")
+
+    def action_open_browser(self) -> None:
+        """o：在浏览器里打开这条内容。"""
+        if self.kind == "article":
+            url = f"https://zhuanlan.zhihu.com/p/{self.aid}"
+        elif self.kind == "question":
+            url = f"https://www.zhihu.com/question/{self.aid}"
+        else:
+            url = f"https://www.zhihu.com/answer/{self.aid}"
+        self.app.open_url(url)
 
     def action_toggle_order(self) -> None:
         """t：默认（热度）↔ 最新，重新拉一遍。"""

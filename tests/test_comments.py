@@ -384,3 +384,38 @@ def test_toggle_order_resets_to_first_comment(monkeypatch: pytest.MonkeyPatch) -
             assert view.scroll_y == 0, view.scroll_y
 
     asyncio.run(go())
+
+
+def test_o_opens_browser_from_comments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """评论页按 o：用浏览器打开被评论的内容（回答 / 文章 / 问题）。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: ([], None, 0),
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            opened: list[str] = []
+            app.open_url = opened.append  # type: ignore[method-assign]
+
+            app.push_screen(CommentsScreen("123", "问题", "答主", "摘要"))
+            for _ in range(40):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+            await pilot.press("o")
+            await pilot.pause()
+            assert opened and opened[-1] == "https://www.zhihu.com/answer/123", opened
+
+            app.push_screen(CommentsScreen("p9", "文章", "作者", "", kind="article"))
+            for _ in range(40):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+            await pilot.press("o")
+            await pilot.pause()
+            assert opened[-1] == "https://zhuanlan.zhihu.com/p/p9", opened
+
+    asyncio.run(go())
