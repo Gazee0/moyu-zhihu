@@ -650,14 +650,11 @@ def test_status_position_follows_selection(monkeypatch: pytest.MonkeyPatch) -> N
     run_reader(monkeypatch, check)
 
 
-def test_hidden_answers_hint_at_end(monkeypatch: pytest.MonkeyPatch) -> None:
-    """已经到底但接口总数更多时，末尾提示还有多少回答被折叠/隐藏。"""
+def test_hidden_answers_count_in_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    """已经到底但接口总数更多时，状态栏显示「已折叠 N」。"""
     async def check(app, pilot):
-        view = app.screen.query_one("#answers")
-        last = view.children[-1]
-        assert last.id == "hidden-hint"
-        text = last.query_one("Label").content.plain
-        assert "折叠" in text and "40" in text, text
+        status = app.screen.query_one("#statusbar").content.plain
+        assert "已折叠 40" in status, status
 
     run_reader(monkeypatch, check)
 
@@ -699,5 +696,7 @@ def test_collapsed_answer_shows_reason(monkeypatch: pytest.MonkeyPatch) -> None:
             label = app.screen.query_one("#answers").children[0].query_one("Label").content.plain
             assert "已被知乎折叠" in label, label
             assert "包含违规内容" in label, label
+            status = app.screen.query_one("#statusbar").content.plain
+            assert "已折叠 1" in status, status
 
     asyncio.run(go())

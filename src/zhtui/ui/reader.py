@@ -181,7 +181,6 @@ class ReaderScreen(PageMixin, Screen):
         view.clear()
         for index, answer in enumerate(self.answers):
             view.append(ListItem(Label(self._answer_text(index, answer, width))))
-        self.append_hidden_hint()
         if self.answers:
             target = min(keep, len(self.answers) - 1)
             self._select(target)
@@ -213,7 +212,6 @@ class ReaderScreen(PageMixin, Screen):
         width = max(20, self.size.width - 5)
         for offset, answer in enumerate(added):
             view.append(ListItem(Label(self._answer_text(start + offset, answer, width))))
-        self.append_hidden_hint()
         self.update_status()
 
     def _answer_text(self, index: int, answer: Answer, width: int) -> Text:
@@ -270,24 +268,14 @@ class ReaderScreen(PageMixin, Screen):
             return 0
         return max(0, total - len(self.answers))
 
-    def append_hidden_hint(self) -> None:
-        count = self.hidden_count()
-        if not count:
-            return
-        view = self.query_one("#answers", ListView)
-        if view.children and view.children[-1].id == "hidden-hint":
-            return
-        text = Text(f"…… 另有 {count} 个回答已被知乎折叠或隐藏")
-        text.stylize(palette.body(self.app), 0, len(text))
-        view.append(ListItem(Label(text), id="hidden-hint"))
-
     def update_status(self) -> None:
         loaded = len(self.answers)
         total = self.question.answer_count or loaded
         view = self.query_one("#answers", ListView)
         position = (view.index or 0) + 1 if loaded else 0
-        position = min(position, loaded)
-        self.set_status(f"{position} / {total} 个回答")
+        folded = sum(1 for answer in self.answers if answer.collapsed) + self.hidden_count()
+        tail = f"  已折叠 {folded}" if folded else ""
+        self.set_status(f"{position} / {total} 个回答{tail}")
 
 
     def fail(self, message: str) -> None:
