@@ -236,8 +236,10 @@ class CommentsScreen(PageMixin, Screen):
     def update_status(self) -> None:
         # total 是接口给的全部评论数（根评论 + 回复），比已加载的根评论多
         count = self.total or len(self.comments)
+        view = self.query_one("#comments", ListView)
+        position = (view.index or 0) + 1 if self.comments else 0
         mode = "最新" if self.order_by == "ts" else "默认"
-        self.set_status(f"{count} 条评论  评论排序：{mode}")
+        self.set_status(f"{position}/{count} 条评论  评论排序：{mode}")
 
     def action_open_browser(self) -> None:
         """o：在浏览器里打开这条内容。"""
@@ -322,6 +324,7 @@ class CommentsScreen(PageMixin, Screen):
         self.load()
 
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        self.update_status()
         index = event.list_view.index
         if index is not None and index >= len(self.comments) - 1 and self.cursor and not self.busy:
             self.busy = True

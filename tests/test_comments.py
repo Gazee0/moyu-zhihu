@@ -455,3 +455,46 @@ def test_more_comments_append_without_clearing(monkeypatch: pytest.MonkeyPatch) 
             assert "5 条评论" not in app.screen.query_one("#statusbar").content.plain or True
 
     asyncio.run(go())
+
+
+def test_status_shows_current_comment_position(monkeypatch: pytest.MonkeyPatch) -> None:
+    """状态栏显示「当前第几条/全部评论数」。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    roots = [
+        Comment(cid=f"c{i}", author=f"用户{i}", content_html=f"<p>评论{i}</p>", votes=i)
+        for i in range(3)
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: (roots, None, 2848),
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(CommentsScreen("a1", "问题", "答主", "摘要"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#comments").children:
+                        break
+                except Exception:
+                    continue
+            await pilot.pause()
+            status = app.screen.query_one("#statusbar").content.plain
+            assert status.startswith("1/2848"), status
+
+            view = app.screen.query_one("#comments")
+            view.index = 2
+            for _ in range(30):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                status = app.screen.query_one("#statusbar").content.plain
+                if status.startswith("3/2848"):
+                    break
+            assert status.startswith("3/2848"), status
+
+    asyncio.run(go())
