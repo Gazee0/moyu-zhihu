@@ -40,6 +40,7 @@ class CommentsScreen(PageMixin, Screen):
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("n", "more", "更多回复"),
+        ("t", "toggle_order", "排序"),
     ]
 
     def __init__(
@@ -62,6 +63,7 @@ class CommentsScreen(PageMixin, Screen):
         self.reply_cursor: dict[str, str | None] = {}
         self.expanded: set[str] = set()
         self.cursor: str | None = None
+        self.order_by = "score"   # score=默认（热度），ts=最新
         self.total = 0
         self.busy = False
 
@@ -110,7 +112,11 @@ class CommentsScreen(PageMixin, Screen):
             self.post(self.set_status, "加载中…")
         try:
             comments, cursor, total = fetch_comments_bulk(
-                self.app.api, self.aid, pages=BULK_PAGES, kind=self.kind
+                self.app.api,
+                self.aid,
+                pages=BULK_PAGES,
+                kind=self.kind,
+                order_by=self.order_by,
             )
         except AuthError:
             self.post(self.app.require_login)
@@ -213,8 +219,18 @@ class CommentsScreen(PageMixin, Screen):
     def update_status(self) -> None:
         # total 是接口给的全部评论数（根评论 + 回复），比已加载的根评论多
         count = self.total or len(self.comments)
+        mode = "最新" if self.order_by == "ts" else "默认"
         tail = "  还有更多" if self.cursor else ""
-        self.set_status(f"{count} 条评论{tail}")
+        self.set_status(f"{count} 条评论  排序：{mode}{tail}")
+
+    def action_toggle_order(self) -> None:
+        """t：默认（热度）↔ 最新，重新拉一遍。"""
+        self.order_by = "ts" if self.order_by == "score" else "score"
+        self.comments = []
+        self.replies.clear()
+        self.expanded.clear()
+        self.cursor = None
+        self.load()
 
 
     def fail(self, message: str) -> None:

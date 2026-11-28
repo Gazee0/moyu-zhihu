@@ -301,3 +301,42 @@ def test_status_shows_total_count(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "120 条评论" in status, status
 
     asyncio.run(go())
+
+
+def test_t_toggles_comment_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """t 在「默认（热度）」和「最新（ts）」之间切换，并把 order_by 传给接口。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    orders: list[str] = []
+
+    def fake_bulk(client, aid, pages=10, **kwargs):
+        orders.append(kwargs.get("order_by", "score"))
+        return [Comment(cid="c1", author="甲", content_html="<p>评论</p>", votes=1)], None, 1
+
+    monkeypatch.setattr("zhtui.ui.comments.fetch_comments_bulk", fake_bulk)
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(CommentsScreen("a1", "问题", "答主", "摘要"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#comments").children:
+                    break
+            await pilot.pause()
+            assert orders[0] == "score"
+            assert "排序：默认" in app.screen.query_one("#statusbar").content.plain
+
+            await pilot.press("t")
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(orders) >= 2 and app.screen.query_one("#comments").children:
+                    break
+            await pilot.pause()
+            assert orders[-1] == "ts"
+            assert "排序：最新" in app.screen.query_one("#statusbar").content.plain
+
+    asyncio.run(go())
