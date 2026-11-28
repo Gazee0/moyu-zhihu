@@ -117,7 +117,7 @@ class HomeScreen(PageMixin, Screen):
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),   # 大写 R（开着大写锁/按住 Shift）也认
         ("space", "toggle", "展开/收起"),
-        ("enter", "open", "打开"),
+        Binding("enter", "open", "打开", priority=True, key_display="Enter"),
         ("s", "app.settings", "设置"),
         Binding("o", "open_browser", "浏览器打开", show=False),
     ]
