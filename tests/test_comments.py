@@ -397,3 +397,14 @@ def test_space_still_toggles_comment(monkeypatch: pytest.MonkeyPatch) -> None:
         assert "回复内容" in view.children[0].query_one("Label").content.plain
 
     run_comments(monkeypatch, check)
+
+
+def test_comment_votes_use_heart_icon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """评论的点赞用 ♡，不用回答的 ▲。"""
+    async def check(app, pilot):
+        label = app.screen.query_one("#comments").children[0].query_one("Label")
+        first = label.content.plain.splitlines()[0]
+        assert "♡" in first, first
+        assert "▲" not in first, first
+
+    run_comments(monkeypatch, check)
