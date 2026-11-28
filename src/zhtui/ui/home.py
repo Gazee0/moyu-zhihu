@@ -360,6 +360,7 @@ class HomeScreen(PageMixin, Screen):
             # children 重建过但 index 值没变，watch_index 不会触发，先清空再设回来
             view.index = None
         view.index = index
+        view.children[index].refresh(layout=True)
 
     def append_rows(self, mode: str, added: list[Row]) -> None:
         """把新一页追加到列表末尾，保持当前选中项与滚动位置。"""
@@ -400,6 +401,9 @@ class HomeScreen(PageMixin, Screen):
             if mode == self.mode:
                 self.update_preview(target)
             self.set_timer(0.01, lambda: self._restore_selection(mode, target))
+        # 重建后条目高度可能还是上一版的值：下一帧强制重排，
+        # 否则选中竖线只覆盖到第一行，看起来"漏了一行"
+        self.set_timer(0.01, lambda: lv.refresh(layout=True))
 
     def _row_text(self, mode: str, index: int, row: Row, width: int) -> Text:
         """推荐用卡片（标题 + 作者 + 摘要/正文），热榜用三行紧凑样式。"""
@@ -796,7 +800,9 @@ class HomeScreen(PageMixin, Screen):
             if mode == self.mode:
                 self.update_preview(index)
         self.refresh_status()
-        self.view(mode).focus()
+        view = self.view(mode)
+        view.focus()
+        view.refresh(layout=True)
 
     def action_open_image(self) -> None:
         """打开原图：优先本地缓存（不重新下载，离线也能看）。"""
