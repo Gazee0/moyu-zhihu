@@ -22,6 +22,7 @@ from ..render import html as html_render
 from ..render import images, inline
 from . import palette
 from .article import ArticleScreen
+from .comments import CommentsScreen
 from .avatar import avatar
 from .common import PageMixin, fmt_clock
 from .reader import ReaderScreen
@@ -119,6 +120,7 @@ class HomeScreen(PageMixin, Screen):
         ("space", "toggle", "展开/收起"),
         ("enter", "open", "打开"),
         ("s", "app.settings", "设置"),
+        ("c", "comments", "评论"),
         Binding("o", "open_browser", "浏览器打开", show=False),
     ]
 
@@ -841,6 +843,28 @@ class HomeScreen(PageMixin, Screen):
         view = self.view(mode)
         view.focus()
         view.refresh(layout=True)
+
+    def action_comments(self) -> None:
+        """c：看当前条目的评论（问题 / 回答 / 文章都支持）。"""
+        lv = self.view()
+        index = lv.index or 0
+        if not (0 <= index < len(self.rows)):
+            return
+        row = self.rows[index]
+        kind = {"hot": "question", "answer": "answer", "article": "article"}.get(row.kind)
+        target = row.qid if row.kind == "hot" else row.item_id
+        if not kind or not target:
+            self.set_status("这条没有评论")
+            return
+        self.app.push_screen(
+            CommentsScreen(
+                target,
+                row.title,
+                row.author,
+                " ".join(row.excerpt.split())[:80],
+                kind=kind,
+            )
+        )
 
     def action_open_browser(self) -> None:
         """o：用浏览器打开当前条目。"""

@@ -148,3 +148,49 @@ def test_feed_index_is_left_aligned(monkeypatch: pytest.MonkeyPatch) -> None:
             assert labels[11].startswith("12 "), labels[11]
 
     asyncio.run(go())
+
+
+def test_c_opens_comments_from_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """首页按 c 看当前条目的评论（热榜 = 问题的评论）。"""
+    from zhtui.ui.comments import CommentsScreen
+
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: ([], None, 0),
+    )
+
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            await pilot.press("2")
+            await settle(pilot, 60)
+            await pilot.press("c")
+            await settle(pilot, 40)
+            assert isinstance(app.screen, CommentsScreen), type(app.screen).__name__
+            assert app.screen.kind == "question"
+            assert app.screen.aid == HOT[0].qid
+
+    asyncio.run(go())
+
+
+def test_c_opens_comments_from_feed_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """首页推荐卡片按 c 看回答的评论。"""
+    from zhtui.ui.comments import CommentsScreen
+
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: ([], None, 0),
+    )
+
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            await pilot.press("c")
+            await settle(pilot, 40)
+            assert isinstance(app.screen, CommentsScreen), type(app.screen).__name__
+            assert app.screen.kind == "answer"
+            assert app.screen.aid == "1"
+
+    asyncio.run(go())
