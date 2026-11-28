@@ -148,7 +148,7 @@ def _without_bold(style: Style) -> Style:
 
 
 class _Renderer(HTMLParser):
-    def __init__(self, *, emphasize: bool = True, compact: bool = False) -> None:
+    def __init__(self, *, emphasize: bool = True) -> None:
         super().__init__(convert_charrefs=True)
         self.text = Text()
         self.stack: list[tuple[str, Style]] = []
@@ -159,7 +159,6 @@ class _Renderer(HTMLParser):
         self.video_stack: list[bool] = []
         self.link_stack: list[tuple[int, str]] = []   # (锚文本起点, href)
         self.emphasize = emphasize
-        self.compact = compact
         self.image_index = 0
 
     # ---- 基础操作 ----
@@ -242,8 +241,7 @@ class _Renderer(HTMLParser):
             self._newline(2)
             self._push(tag, Style(bold=True) if self.emphasize else Style())
         elif tag in BLOCK:
-            if not (self.compact and tag in ("p", "div", "section")):
-                self._newline(2)
+            self._newline(2)
         elif tag == "br":
             self._write("\n")
             if self.quote_depth:
@@ -321,11 +319,7 @@ class _Renderer(HTMLParser):
             self._pop(tag)
             self._newline(2)
         elif tag in BLOCK or tag == "li":
-            if self.compact and tag in ("p", "div", "section"):
-                if self.text.plain and not self.text.plain.endswith(("\n", " ")):
-                    self._write(" ")
-            else:
-                self._newline(2 if tag in BLOCK else 1)
+            self._newline(2 if tag in BLOCK else 1)
         elif tag == "blockquote":
             self._pop(tag)
             self.quote_depth = max(0, self.quote_depth - 1)
@@ -375,13 +369,13 @@ class _Renderer(HTMLParser):
         self._write(data)
 
 
-def render(html: str, *, emphasize: bool = True, compact: bool = False) -> Text:
+def render(html: str, *, emphasize: bool = True) -> Text:
     """把知乎富文本 HTML 转成 Text。
 
     `emphasize=False` 时不再给 b/strong/code/标题加粗：列表卡片里正文要和折叠态
     保持一致的字重，避免一按空格就整段变粗。
     """
-    parser = _Renderer(emphasize=emphasize, compact=compact)
+    parser = _Renderer(emphasize=emphasize)
     parser.feed(html or "")
     parser.close()
     text = parser.text
