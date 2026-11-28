@@ -319,6 +319,8 @@ def test_toggle_order_resets_to_first_comment(monkeypatch: pytest.MonkeyPatch) -
                     break
             assert view.index == 0, view.index
             assert view.scroll_y == 0, view.scroll_y
+            assert view.children[0].highlighted, "切换排序后第一条要保持选中"
+            assert "-highlight" in view.children[0].classes
 
     asyncio.run(go())
 

@@ -156,8 +156,23 @@ class CommentsScreen(PageMixin, Screen):
         for comment in self.comments:
             view.append(ListItem(Label(self._comment_text(comment, width))))
         if self.comments:
-            view.index = min(max(0, keep), len(self.comments) - 1)
+            target = min(max(0, keep), len(self.comments) - 1)
+            # 重建后条目还没挂上，直接设 index 可能不亮：等一帧再钉高亮
+            view.index = target
+            self.set_timer(0.01, lambda: self._apply_highlight(target))
         self.update_status()
+
+    def _apply_highlight(self, index: int) -> None:
+        """把选中钉在 index 上（走 ListItem.highlighted 反应式）。"""
+        view = self.query_one("#comments", ListView)
+        if not view.children:
+            return
+        index = min(max(0, index), len(view.children) - 1)
+        if view.index == index:
+            view.index = None
+        view.index = index
+        for position, child in enumerate(view.children):
+            child.highlighted = position == index
 
     def _comment_text(self, comment: Comment, width: int) -> Text:
         name, muted = palette.name(self.app), palette.body(self.app)
