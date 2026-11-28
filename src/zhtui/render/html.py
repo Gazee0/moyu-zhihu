@@ -253,12 +253,11 @@ class _Renderer(HTMLParser):
         self.image_index += 1
         self._newline(1)
         label = f"[图片 {self.image_index}]"
-        if self.show_images and src.startswith("http"):
+        # 图片只留一个 [图片 N]，本身就是链接（带下划线），不再额外写「链接」
+        if src.startswith("http"):
             self._write(label, link_style(src) + Style(dim=True))
         else:
             self._write(label, Style(dim=True))
-        if src.startswith("http"):
-            self._write(" 链接", link_style(src) + Style(dim=True))
         self._newline(1)
 
     def handle_endtag(self, tag):

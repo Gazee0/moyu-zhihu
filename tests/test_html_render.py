@@ -42,9 +42,21 @@ def test_external_link_unwrapped() -> None:
 
 
 def test_image_becomes_placeholder() -> None:
-    text = h.render('<figure><img src="https://pic1.zhimg.com/x.jpg"></figure>').plain
+    art = h.render('<figure><img src="https://pic1.zhimg.com/x.jpg"></figure>')
+    text = art.plain
     assert "[图片 1]" in text
-    assert "链接" in text
+    # 图片只占一个占位符，不再跟一个「链接」后缀
+    assert "链接" not in text
+    # 占位符本身就是链接（下划线），点它打开原图
+    spans = [(span.start, span.end, span.style) for span in art.spans if span.style]
+    label = [
+        style
+        for start, end, style in spans
+        if text[start:end] == "[图片 1]"
+    ]
+    assert label, "占位符应该带链接样式"
+    assert label[0].link == "https://pic1.zhimg.com/x.jpg"
+    assert label[0].underline is True
 
 
 def test_script_and_style_ignored() -> None:
