@@ -124,9 +124,11 @@ class ArticleScreen(Screen):
             parts.append(f"▲{format_count(article.votes)}")
         if article.comments:
             parts.append(f"{format_count(article.comments)} 评论")
-        when = _fmt_time(article.created)
-        if when:
-            parts.append(when)
+        # 网页上显示的是「编辑于 XXXX-XX-XX」，即 updated；没编辑过才退回发布时间
+        if article.updated:
+            parts.append("编辑于 " + _fmt_time(article.updated))
+        elif article.created:
+            parts.append("发布于 " + _fmt_time(article.created))
         return "  ".join(parts) if parts else "可滚动阅读"
 
     # ---- 交互 ----

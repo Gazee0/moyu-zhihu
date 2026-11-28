@@ -245,6 +245,7 @@ class Article:
     votes: int = 0
     comments: int = 0
     created: int = 0
+    updated: int = 0
     url: str = ""
 
     @classmethod
@@ -267,5 +268,6 @@ class Article:
             votes=_int(raw.get("voteup_count")),
             comments=_int(raw.get("comment_count")),
             created=_int(raw.get("created_time") or raw.get("created")),
+            updated=_int(raw.get("updated_time") or raw.get("updated")),
             url=f"https://zhuanlan.zhihu.com/p/{ident}",
         )

@@ -19,6 +19,7 @@ RAW = {
     "voteup_count": 42,
     "comment_count": 7,
     "created_time": 1764172800,
+    "updated": 1764259200,
 }
 
 
@@ -82,6 +83,9 @@ def test_article_renders_and_scrolls(monkeypatch: pytest.MonkeyPatch) -> None:
                 except Exception:
                     continue
             await pilot.pause()
+
+            status = app.screen.query_one("#article-status").content.plain
+            assert "编辑于 2025-11-28" in status, status
 
             header = app.screen.query_one("#article-header").content.plain
             assert "文章标题在这里" in header
