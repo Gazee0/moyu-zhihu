@@ -89,6 +89,19 @@ def real_url(href: str) -> str:
             parsed = urlparse(href)
     if href.startswith("//"):
         return f"https:{href}"
+    # 付费内容的「查看」按钮指向 oia.zhihu.com 的 App 落地页，换成正常回答页
+    parsed = urlparse(href)
+    if parsed.netloc == "oia.zhihu.com":
+        match = re.fullmatch(r"/answer/(\d+)/?", parsed.path)
+        if match:
+            return f"https://www.zhihu.com/answer/{match.group(1)}"
+    if parsed.netloc == "www.zhihu.com":
+        match = re.fullmatch(r"/appview/answer/(\d+)/?", parsed.path)
+        if match:
+            return f"https://www.zhihu.com/answer/{match.group(1)}"
+        match = re.fullmatch(r"/appview/p/(\d+)/?", parsed.path)
+        if match:
+            return f"https://zhuanlan.zhihu.com/p/{match.group(1)}"
     if href.startswith("/"):
         return f"https://www.zhihu.com{href}"
     return href

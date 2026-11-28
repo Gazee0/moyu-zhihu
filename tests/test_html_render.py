@@ -183,3 +183,16 @@ def test_paywall_hint_says_browser_instead_of_app() -> None:
 def test_ordinary_app_mentions_are_untouched() -> None:
     text = h.render("<p>我平时用知乎 App 看东西，网页版也能凑合。</p>").plain
     assert "知乎 App 看东西" in text
+
+
+def test_oia_answer_link_points_to_web_answer() -> None:
+    """付费内容的按钮指向 oia 的 App 落地页，要换成正常回答页。"""
+    assert (
+        h.real_url("https://oia.zhihu.com/answer/3634556275/")
+        == "https://www.zhihu.com/answer/3634556275"
+    )
+
+
+def test_appview_links_point_to_normal_pages() -> None:
+    assert h.real_url("https://www.zhihu.com/appview/answer/1") == "https://www.zhihu.com/answer/1"
+    assert h.real_url("https://www.zhihu.com/appview/p/2/") == "https://zhuanlan.zhihu.com/p/2"
