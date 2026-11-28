@@ -550,7 +550,7 @@ def test_answer_header_shows_favorites(monkeypatch: pytest.MonkeyPatch) -> None:
                     continue
             await pilot.pause()
             header = app.screen.query_one("#answers").children[0].query_one("Label").content.plain
-            assert "42 收藏" in header.splitlines()[0], header
+            assert "★42" in header.splitlines()[0], header
 
     asyncio.run(go())
 
@@ -582,6 +582,6 @@ def test_zero_comment_count_is_shown(monkeypatch: pytest.MonkeyPatch) -> None:
                     continue
             await pilot.pause()
             header = app.screen.query_one("#answers").children[0].query_one("Label").content.plain
-            assert "0 评论" in header.splitlines()[0], header
+            assert "✉0" in header.splitlines()[0], header
 
     asyncio.run(go())

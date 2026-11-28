@@ -222,12 +222,12 @@ class ReaderScreen(PageMixin, Screen):
         text.append(f"{index + 1} ", style=muted)
         text.append_text(avatar(answer.author.name))
         text.append(answer.author.name, style=f"bold {name}")
-        meta = []
-        if answer.votes:
-            meta.append(f"▲{answer.votes}")
-        meta.append(f"{answer.comments} 评论")
-        if answer.favlists:
-            meta.append(f"{answer.favlists} 收藏")
+        # 固定顺序：赞同 / 收藏 / 评论 / 时间，0 也显示
+        meta = [
+            f"▲{answer.votes}",
+            f"★{answer.favlists}",
+            f"✉{answer.comments}",
+        ]
         when = fmt_date(answer.created)
         if when:
             meta.append(when)
