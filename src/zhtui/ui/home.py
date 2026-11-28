@@ -423,7 +423,9 @@ class HomeScreen(Screen):
         """网页版那种卡片：标题、作者、摘要；展开后直接显示全文。"""
         expanded = row.key in self.feed_expanded and bool(row.content_html)
         # 行首是序号，紧跟内容；展开态不靠三角区分：收起两行摘要，展开全文
-        prefix = f"{index} "
+        # 文章在标题前加个 [文章] 标记，和回答区分开
+        tag = "[文章] " if row.kind == "article" else ""
+        prefix = f"{index} {tag}"
         indent = " " * cell_len(prefix)
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
@@ -431,7 +433,9 @@ class HomeScreen(Screen):
         heading = palette.title(self.app)
         name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
-        text.append(prefix, style=muted)
+        text.append(f"{index} ", style=muted)
+        if tag:
+            text.append(tag, style=palette.name(self.app))
         text.append(first, style=f"bold {heading}")
         if second:
             text.append("\n")

@@ -870,3 +870,55 @@ def test_switching_tabs_does_not_rebuild(monkeypatch: pytest.MonkeyPatch) -> Non
             assert screen.query_one("#list-hot").index == 0
 
     asyncio.run(go())
+
+
+def test_article_card_is_tagged(monkeypatch: pytest.MonkeyPatch) -> None:
+    """推荐流里的文章卡片要带 [文章] 标记，回答卡片没有。"""
+    from zhtui.app import ZhtuiApp
+
+    answer = FeedItem.from_raw(
+        {
+            "target": {
+                "type": "answer",
+                "id": 1,
+                "excerpt": "回答摘要",
+                "content": "<p>回答正文</p>",
+                "author": {"name": "答主"},
+                "question": {"id": 1, "title": "回答的标题"},
+            }
+        }
+    )
+    article = FeedItem.from_raw(
+        {
+            "target": {
+                "type": "article",
+                "id": 2,
+                "title": "文章的标题",
+                "excerpt": "文章摘要",
+                "content": "<p>文章正文</p>",
+                "author": {"name": "作者"},
+            }
+        }
+    )
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend",
+        lambda client, next_url=None, limit=10: ([answer, article], None),
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            view = app.screen.query_one("#list-feed")
+            for _ in range(120):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 2:
+                    break
+            await pilot.pause()
+            labels = [child.query_one("Label").content.plain for child in view.children]
+            assert "[文章]" not in labels[0], "回答卡片不该有文章标记"
+            assert "[文章] 文章的标题" in labels[1], "文章卡片要有标记"
+            assert labels[1].startswith("2 [文章] "), "序号后面紧跟标记"
+
+    asyncio.run(go())
