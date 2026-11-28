@@ -181,6 +181,7 @@ def fetch_comments(
     *,
     limit: int = 10,
     cursor: str | None = None,
+    kind: str = "answer",
 ) -> tuple[list[Comment], str | None, int]:
     """一级评论（v5 接口）。
 
@@ -195,7 +196,7 @@ def fetch_comments(
         data = client.get(cursor, headers=COMMENT_HEADERS)
     else:
         data = client.get(
-            f"{API_V4}/comment_v5/answers/{aid}/root_comment",
+            f"{API_V4}/comment_v5/{kind}s/{aid}/root_comment",
             params={"order_by": "score", "limit": limit},
             headers=COMMENT_HEADERS,
         )
@@ -207,13 +208,18 @@ def fetch_comments_bulk(
     aid: str,
     *,
     pages: int = 10,
+    kind: str = "answer",
 ) -> tuple[list[Comment], str | None, int]:
-    """把根评论全部拉下来（v5 每页 10 条），供前端按赞排序。"""
+    """把根评论全部拉下来（v5 每页 10 条），供前端按赞排序。
+
+    kind 决定评论挂在什么内容上：answer → /comment_v5/answers/{id}/…，
+    article → /comment_v5/articles/{id}/…。
+    """
     comments: list[Comment] = []
     cursor: str | None = None
     total = 0
     for _ in range(max(1, pages)):
-        batch, cursor, total = fetch_comments(client, aid, cursor=cursor)
+        batch, cursor, total = fetch_comments(client, aid, cursor=cursor, kind=kind)
         if not batch:
             break
         comments.extend(batch)

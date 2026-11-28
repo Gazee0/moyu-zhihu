@@ -44,10 +44,17 @@ class CommentsScreen(Screen):
     ]
 
     def __init__(
-        self, aid: str, title: str = "", author: str = "", excerpt: str = ""
+        self,
+        aid: str,
+        title: str = "",
+        author: str = "",
+        excerpt: str = "",
+        kind: str = "answer",
     ) -> None:
         super().__init__()
         self.aid = aid
+        # answer → /comment_v5/answers/{id}/…，article → /comment_v5/articles/{id}/…
+        self.kind = kind
         self.title = title
         self.author = author
         self.excerpt = excerpt
@@ -103,7 +110,7 @@ class CommentsScreen(Screen):
             self._post(self.set_status, "加载中…")
         try:
             comments, cursor, _total = fetch_comments_bulk(
-                self.app.api, self.aid, pages=BULK_PAGES
+                self.app.api, self.aid, pages=BULK_PAGES, kind=self.kind
             )
         except AuthError:
             self._post(self.app.require_login)

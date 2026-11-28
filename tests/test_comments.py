@@ -33,7 +33,7 @@ def run_comments(
     items = comments if comments is not None else PARENTS
     monkeypatch.setattr(
         "zhtui.ui.comments.fetch_comments_bulk",
-        lambda client, aid, pages=10: (items, None, len(items)),
+        lambda client, aid, pages=10, **kwargs: (items, None, len(items)),
     )
     monkeypatch.setattr(
         "zhtui.ui.comments.fetch_child_comments",
@@ -164,7 +164,7 @@ def test_m_loads_more_replies(monkeypatch: pytest.MonkeyPatch) -> None:
         return page2, None, 2
 
     monkeypatch.setattr(
-        "zhtui.ui.comments.fetch_comments_bulk", lambda client, aid, pages=10: ([parent], None, 2)
+        "zhtui.ui.comments.fetch_comments_bulk", lambda client, aid, pages=10, **kwargs: ([parent], None, 2)
     )
     monkeypatch.setattr("zhtui.ui.comments.fetch_child_comments", fake_children)
 
@@ -216,7 +216,7 @@ def test_duplicate_comments_are_deduped(monkeypatch: pytest.MonkeyPatch) -> None
     comment = Comment(cid="dup", author="重复者", content_html="<p>重复内容</p>", votes=5)
     monkeypatch.setattr(
         "zhtui.ui.comments.fetch_comments_bulk",
-        lambda client, aid, pages=10: ([comment, comment], None, 2),
+        lambda client, aid, pages=10, **kwargs: ([comment, comment], None, 2),
     )
 
     async def go():
@@ -246,7 +246,7 @@ def test_header_shows_answer_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(
         "zhtui.ui.comments.fetch_comments_bulk",
-        lambda client, aid, pages=10: (PARENTS, None, len(PARENTS)),
+        lambda client, aid, pages=10, **kwargs: (PARENTS, None, len(PARENTS)),
     )
 
     async def go():

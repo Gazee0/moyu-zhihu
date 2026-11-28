@@ -18,6 +18,7 @@ from ..api.models import Article, format_count
 from ..render import html as html_render
 from . import palette
 from .avatar import avatar
+from .comments import CommentsScreen
 from .textfit import split_two_lines
 
 
@@ -25,6 +26,7 @@ class ArticleScreen(Screen):
     BINDINGS = [
         ("escape,b", "app.pop_screen", "返回"),
         ("o", "open_browser", "浏览器"),
+        ("c", "comments", "评论"),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("space", "page_down", "翻页"),
@@ -162,6 +164,23 @@ class ArticleScreen(Screen):
 
     def action_bottom(self) -> None:
         self._body().scroll_end(animate=False)
+
+    def action_comments(self) -> None:
+        """文章评论（和回答评论同一套 v5 接口，只是挂在 articles 下）。"""
+        article = self.article
+        if article is None:
+            self.set_status("文章还没加载完")
+            return
+        excerpt = " ".join(html_render.plain(article.content_html).split())[:80]
+        self.app.push_screen(
+            CommentsScreen(
+                article.article_id,
+                article.title or self.title_hint,
+                article.author.name,
+                excerpt,
+                kind="article",
+            )
+        )
 
     def action_reload(self) -> None:
         self.set_status("加载中…")
