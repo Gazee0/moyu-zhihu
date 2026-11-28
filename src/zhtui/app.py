@@ -56,7 +56,7 @@ class HelpScreen(ModalScreen):
             ("t", "评论排序：默认 / 最新"),
             ("r / R", "刷新"),
             ("g / G", "文章跳到顶部 / 底部"),
-            ("Esc", "返回"),
+            ("esc", "返回"),
             ("s", "设置"),
         ):
             body.append(f"  {keys:<14}", style="bold")
@@ -78,7 +78,7 @@ class HelpScreen(ModalScreen):
             yield Label("帮助", id="dialog-title")
             with VerticalScroll(id="dialog-body"):
                 yield Static(body)
-            yield Static("Esc 关闭", id="dialog-hint")
+            yield Static("esc 关闭", id="dialog-hint")
 
 
 class ZhtuiApp(App):

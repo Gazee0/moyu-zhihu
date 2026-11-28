@@ -220,6 +220,8 @@ class Answer:
     votes: int = 0
     comments: int = 0
     favlists: int = 0
+    collapsed: bool = False
+    collapse_reason: str = ""
     created: int = 0
     updated: int = 0
 

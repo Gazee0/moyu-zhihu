@@ -181,6 +181,7 @@ class ReaderScreen(PageMixin, Screen):
         view.clear()
         for index, answer in enumerate(self.answers):
             view.append(ListItem(Label(self._answer_text(index, answer, width))))
+        self.append_hidden_hint()
         if self.answers:
             target = min(keep, len(self.answers) - 1)
             self._select(target)
@@ -212,6 +213,7 @@ class ReaderScreen(PageMixin, Screen):
         width = max(20, self.size.width - 5)
         for offset, answer in enumerate(added):
             view.append(ListItem(Label(self._answer_text(start + offset, answer, width))))
+        self.append_hidden_hint()
         self.update_status()
 
     def _answer_text(self, index: int, answer: Answer, width: int) -> Text:
@@ -238,6 +240,14 @@ class ReaderScreen(PageMixin, Screen):
         # 作者与正文之间不留空行（间距减半）
         text.append("\n")
 
+        if answer.collapsed:
+            reason = f"（{answer.collapse_reason}）" if answer.collapse_reason else ""
+            body = Text(f"该回答已被知乎折叠{reason}，可到浏览器查看")
+            start = len(text)
+            text.append_text(body)
+            text.stylize(muted, start, len(text))
+            return text
+
         if expanded:
             start = len(text)
             text.append_text(html_render.render(answer.content_html, emphasize=False))
@@ -253,11 +263,30 @@ class ReaderScreen(PageMixin, Screen):
         # 条目之间的空行交给 CSS 的 margin（在边框外面），选中竖线只包住内容
         return text
 
+    def hidden_count(self) -> int:
+        """已经拉到底、但接口总数比实际拿到的多：差额就是被折叠/隐藏的回答。"""
+        total = self.question.answer_count
+        if self.has_more or not total:
+            return 0
+        return max(0, total - len(self.answers))
+
+    def append_hidden_hint(self) -> None:
+        count = self.hidden_count()
+        if not count:
+            return
+        view = self.query_one("#answers", ListView)
+        if view.children and view.children[-1].id == "hidden-hint":
+            return
+        text = Text(f"…… 另有 {count} 个回答已被知乎折叠或隐藏")
+        text.stylize(palette.body(self.app), 0, len(text))
+        view.append(ListItem(Label(text), id="hidden-hint"))
+
     def update_status(self) -> None:
         loaded = len(self.answers)
         total = self.question.answer_count or loaded
         view = self.query_one("#answers", ListView)
         position = (view.index or 0) + 1 if loaded else 0
+        position = min(position, loaded)
         self.set_status(f"{position} / {total} 个回答")
 
 

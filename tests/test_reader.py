@@ -65,6 +65,11 @@ def run_reader(monkeypatch: pytest.MonkeyPatch, actions=None, question: Question
     return asyncio.run(go())
 
 
+def answer_items(view):
+    """列表项里去掉末尾的「已被折叠」提示行。"""
+    return [child for child in view.children if getattr(child, "id", None) != "hidden-hint"]
+
+
 def test_reader_shows_question_and_answers(monkeypatch: pytest.MonkeyPatch) -> None:
     async def check(app, pilot):
         q = app.screen.query_one("#question-panel").content.plain
@@ -72,7 +77,7 @@ def test_reader_shows_question_and_answers(monkeypatch: pytest.MonkeyPatch) -> N
         assert "问题描述在此" in q
         assert "42 回答" not in q, "回答数只放底部状态栏，问题区不再重复"
         view = app.screen.query_one("#answers")
-        items = view.children
+        items = answer_items(view)
         assert len(items) == 2
         assert view.index == 0, "进页面默认选中第一条"
         assert "-highlight" in items[0].classes, "第一条要有选中竖线"
@@ -458,7 +463,7 @@ def test_reader_renders_once_when_entering_from_feed(monkeypatch: pytest.MonkeyP
             await asyncio.sleep(0.2)
             await pilot.pause()
             view = app.screen.query_one("#answers")
-            assert len(view.children) == 3
+            assert len(answer_items(view)) == 3
             assert "置顶正文" in view.children[0].query_one("Label").content.plain
 
     asyncio.run(go())
@@ -505,7 +510,7 @@ def test_collapsed_answer_body_takes_at_most_three_lines(monkeypatch: pytest.Mon
                 await pilot.pause()
                 await asyncio.sleep(0.02)
 
-            items = app.screen.query_one("#answers").children
+            items = answer_items(app.screen.query_one("#answers"))
             heights = [item.region.height for item in items]
             # 作者行 1 行 + 正文最多 3 行 = 4 行
             assert heights == [4, 4, 4], f"收起态正文最多 3 行（含作者行 4 行），实际 {heights}"
@@ -643,3 +648,56 @@ def test_status_position_follows_selection(monkeypatch: pytest.MonkeyPatch) -> N
         assert status.startswith("2 / 42 个回答"), status
 
     run_reader(monkeypatch, check)
+
+
+def test_hidden_answers_hint_at_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    """已经到底但接口总数更多时，末尾提示还有多少回答被折叠/隐藏。"""
+    async def check(app, pilot):
+        view = app.screen.query_one("#answers")
+        last = view.children[-1]
+        assert last.id == "hidden-hint"
+        text = last.query_one("Label").content.plain
+        assert "折叠" in text and "40" in text, text
+
+    run_reader(monkeypatch, check)
+
+
+def test_collapsed_answer_shows_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    """单条被折叠的回答显示说明，而不是空白。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.reader import ReaderScreen
+
+    answers = [
+        Answer(
+            aid="a1",
+            qid="123",
+            author=Author(name="答主"),
+            content_html="",
+            collapsed=True,
+            collapse_reason="包含违规内容",
+        )
+    ]
+    question = Question(qid="123", title="问题", answer_count=1)
+    monkeypatch.setattr(
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, offset=0, limit=10: (question, answers, False),
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(ReaderScreen("123", "问题"))
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#answers").children:
+                        break
+                except Exception:
+                    continue
+            await pilot.pause()
+            label = app.screen.query_one("#answers").children[0].query_one("Label").content.plain
+            assert "已被知乎折叠" in label, label
+            assert "包含违规内容" in label, label
+
+    asyncio.run(go())

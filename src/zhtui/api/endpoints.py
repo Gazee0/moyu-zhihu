@@ -63,7 +63,8 @@ def _collect(data: Any, parser) -> list[HotItem]:
 
 
 ANSWER_INCLUDE = (
-    "data[*].content,voteup_count,comment_count,favlists_count,created_time,updated_time,author,"
+    "data[*].content,is_collapsed,collapse_reason,"
+    "voteup_count,comment_count,favlists_count,created_time,updated_time,author,"
     "question.detail,question.title,question.answer_count,question.follower_count"
 )
 
@@ -130,6 +131,8 @@ def _answer_of(raw: dict, *, qid: str = "", question_title: str = "") -> Answer:
             headline=str(author.get("headline") or ""),
         ),
         content_html=str(raw.get("content") or ""),
+        collapsed=raw.get("is_collapsed") in (True, "true", "True", 1),
+        collapse_reason=str(raw.get("collapse_reason") or ""),
         votes=to_int(raw.get("voteup_count")),
         comments=to_int(raw.get("comment_count")),
         favlists=to_int(raw.get("favlists_count")),

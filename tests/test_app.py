@@ -121,7 +121,7 @@ def test_help_lists_each_shortcut_once() -> None:
                 await pilot.pause()
                 await asyncio.sleep(0.02)
             body = app.screen.query_one("#dialog-body Static", Static).content.plain
-            for keys in ("q", "?", "b", "1 / 2", "↑ ↓", "⏎", "space", "c", "o", "t", "r / R", "g / G", "Esc", "s"):
+            for keys in ("q", "?", "b", "1 / 2", "↑ ↓", "⏎", "space", "c", "o", "t", "r / R", "g / G", "esc", "s"):
                 count = body.count("  " + keys + " ")
                 assert count == 1, f"{keys!r} 应只出现一次，实际 {count}"
             assert "全局" not in body, "不应该再按页面分组"

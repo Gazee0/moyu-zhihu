@@ -44,7 +44,7 @@
 
 - 整体骨架：`App` + `Screen` 栈式导航（`push_screen` / `pop_screen`），Home / Reader / Settings / About 分工清晰。
 - **HTML → rich `Text` 渲染器**（`_Rich(HTMLParser)`）：处理段落、标题、列表、引用、表格、`<pre>`、公式 `span[data-tex]`、图片占位、视频占位、`link.zhihu.com` 外链还原，并用 rich 的 `Style(link=..., meta={"@click": ...})` 做可点击链接。这是全项目最值钱的代码，约 200 行，验证过能跑。
-- 主题系统：注册多个 `textual.theme.Theme`，配置落 `~/.config/zhihu-tui/config.json`，设置页里实时预览、Esc 回滚。
+- 主题系统：注册多个 `textual.theme.Theme`，配置落 `~/.config/zhihu-tui/config.json`，设置页里实时预览、esc 回滚。
 - 线程模型：`@work(thread=True)` + `app.call_from_thread` 回主线程更新 UI，简单可靠。
 
 **不足（正是我们要补的）**
@@ -247,7 +247,7 @@ zhihu-tui/
 
 ```
 设置
-  主题      深色 / 浅色 / 高对比        ← 实时预览，Esc 回滚
+  主题      深色 / 浅色 / 高对比        ← 实时预览，esc 回滚
   图片      无图 / 缩略图
   每页条数  10 / 20 / 30
   清除缓存
@@ -261,7 +261,7 @@ zhihu-tui/
 
 | 场景 | 按键 |
 |---|---|
-| 全局 | `1` 热榜 `2` 推荐 `s` 设置 `m` 老板键 `?` 帮助 `q` 退出 `Esc` 返回 |
+| 全局 | `1` 热榜 `2` 推荐 `s` 设置 `m` 老板键 `?` 帮助 `q` 退出 `esc` 返回 |
 | 列表 | `j/k` `↑/↓` 移动，`Enter` 阅读，`c` 看评论，`r` 刷新，`g/G` 顶/底，`/` 搜索（v2） |
 | 阅读 | `j/k` 滚动，`空格/b` 翻页，`n/p` 下一篇/上一篇，`a` 问题详情，`c` 评论，`v` 赞同，`o` 浏览器打开 |
 | 评论 | `j/k` 移动，`Enter` 展开子评论，`m` 加载更多，`r` 刷新 |

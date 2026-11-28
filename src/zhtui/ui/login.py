@@ -43,7 +43,7 @@ class CookieModal(ModalScreen[Session | None]):
             )
             yield Input(placeholder="z_c0=...; _xsrf=...; d_c0=...", id="cookie-input")
             yield Static("", id="dialog-error")
-            yield Static("Enter 登录   Esc 取消", id="dialog-hint")
+            yield Static("Enter 登录   esc 取消", id="dialog-hint")
 
     def on_mount(self) -> None:
         self.query_one("#cookie-input", Input).focus()
@@ -138,7 +138,7 @@ class LoginScreen(Screen):
     def action_window_login(self) -> None:
         self._cancel_login.clear()
         self._set_status("正在打开专用浏览器窗口…")
-        self._set_hint("在窗口里登录知乎，成功后自动继续　Esc 取消")
+        self._set_hint("在窗口里登录知乎，成功后自动继续　esc 取消")
         self.run_window_login()
 
     @work(thread=True, group="browser-login", exclusive=True)
