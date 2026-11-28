@@ -164,3 +164,39 @@ def test_article_accepts_created_field() -> None:
 
     article = Article.from_raw({"id": 5, "title": "t", "created": 1764172800})
     assert article is not None and article.created == 1764172800
+
+
+def test_article_status_shows_zero_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """文章页状态栏：赞/评论为 0 也显示。"""
+    from zhtui.api.models import Article
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.article import ArticleScreen
+
+    raw = {
+        "id": "p1",
+        "title": "文章",
+        "content": "<p>正文</p>",
+        "author": {"name": "作者"},
+        "created": 1764172800,
+    }
+    monkeypatch.setattr("zhtui.app.Client", FakeClient)
+    monkeypatch.setattr("zhtui.ui.article.fetch_article", lambda client, aid: Article.from_raw(raw))
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([], None)
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(90, 26)) as pilot:
+            app.push_screen(ArticleScreen("p1", "文章"))
+            for _ in range(120):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if "正文" in app.screen.query_one("#article-content").content.plain:
+                    break
+            await pilot.pause()
+            status = app.screen.query_one("#statusbar").content.plain
+            assert "▲0" in status and "0 评论" in status, status
+
+    asyncio.run(go())

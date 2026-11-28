@@ -120,11 +120,10 @@ class ArticleScreen(PageMixin, Screen):
         article = self.article
         if article is None:
             return "加载中…"
-        parts = []
-        if article.votes:
-            parts.append(f"▲{format_count(article.votes)}")
-        if article.comments:
-            parts.append(f"{format_count(article.comments)} 评论")
+        parts = [
+            f"▲{format_count(article.votes)}",
+            f"{format_count(article.comments)} 评论",
+        ]
         # 网页上显示的是「编辑于 XXXX-XX-XX」，即 updated；没编辑过才退回发布时间
         if article.updated:
             parts.append("编辑于 " + fmt_date(article.updated))

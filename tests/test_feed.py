@@ -922,3 +922,40 @@ def test_article_card_is_tagged(monkeypatch: pytest.MonkeyPatch) -> None:
             assert labels[1].startswith("2 [文章] "), "序号后面紧跟标记"
 
     asyncio.run(go())
+
+
+def test_zero_counts_are_shown_on_card(monkeypatch: pytest.MonkeyPatch) -> None:
+    """推荐卡片上赞和评论为 0 也要显示。"""
+    from zhtui.app import ZhtuiApp
+
+    item = FeedItem.from_raw(
+        {
+            "target": {
+                "type": "answer",
+                "id": 1,
+                "excerpt": "摘要",
+                "content": "<p>正文</p>",
+                "author": {"name": "作者"},
+                "question": {"id": 1, "title": "标题"},
+            }
+        }
+    )
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([item], None)
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            for _ in range(120):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#list-feed").children:
+                    break
+            await pilot.pause()
+            label = app.screen.query_one("#list-feed").children[0].query_one("Label")
+            text = label.content.plain
+            assert "▲0" in text and "0 评论" in text, text
+
+    asyncio.run(go())
