@@ -202,8 +202,8 @@ def test_article_status_shows_zero_counts(monkeypatch: pytest.MonkeyPatch) -> No
     asyncio.run(go())
 
 
-def test_article_enter_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
-    """文章页回车 = 进入文章评论。"""
+def test_article_c_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """文章页按 c 进入文章评论。"""
     from zhtui.api.models import Article
     from zhtui.app import ZhtuiApp
     from zhtui.ui.article import ArticleScreen
@@ -232,7 +232,7 @@ def test_article_enter_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
                 await asyncio.sleep(0.02)
                 if "正文" in app.screen.query_one("#article-content").content.plain:
                     break
-            await pilot.press("enter")
+            await pilot.press("c")
             for _ in range(80):
                 await pilot.pause()
                 await asyncio.sleep(0.02)

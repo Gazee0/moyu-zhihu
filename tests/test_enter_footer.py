@@ -51,7 +51,7 @@ def test_home_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:
     asyncio.run(go())
 
 
-def test_reader_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reader_footer_has_no_enter(monkeypatch: pytest.MonkeyPatch) -> None:
     from zhtui.api.models import Answer, Author, Question
     from zhtui.app import ZhtuiApp
     from zhtui.ui.reader import ReaderScreen
@@ -79,12 +79,13 @@ def test_reader_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:
                 except Exception:
                     continue
             keys = footer_keys(app)
-            assert "⏎" in keys, keys
+            assert "⏎" not in keys, keys
+            assert "c" in keys, keys
 
     asyncio.run(go())
 
 
-def test_article_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_article_footer_has_no_enter(monkeypatch: pytest.MonkeyPatch) -> None:
     from zhtui.api.models import Article
     from zhtui.app import ZhtuiApp
     from zhtui.ui.article import ArticleScreen
@@ -109,6 +110,7 @@ def test_article_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:
                 if "正文" in app.screen.query_one("#article-content").content.plain:
                     break
             keys = footer_keys(app)
-            assert "⏎" in keys, keys
+            assert "⏎" not in keys, keys
+            assert "c" in keys, keys
 
     asyncio.run(go())

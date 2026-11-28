@@ -132,6 +132,12 @@ def test_space_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -
 def test_comment_without_replies_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     async def check(app, pilot):
         view = app.screen.query_one("#comments")
+        # 等两条评论都挂上再选第二条（列表是逐条 append 的）
+        for _ in range(40):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if len(view.children) >= 2:
+                break
         view.index = 1
         await pilot.pause()
         await pilot.press("space")

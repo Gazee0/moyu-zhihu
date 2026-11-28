@@ -88,7 +88,7 @@ def test_home_and_hot_order(monkeypatch: pytest.MonkeyPatch) -> None:
     asyncio.run(go())
 
 
-def test_reader_order_and_no_duplicate_comment_action(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reader_order_comments_only_with_c(monkeypatch: pytest.MonkeyPatch) -> None:
     from zhtui.app import ZhtuiApp
     from zhtui.ui.reader import ReaderScreen
 
@@ -109,9 +109,9 @@ def test_reader_order_and_no_duplicate_comment_action(monkeypatch: pytest.Monkey
             await settle(pilot)
             keys = bar_keys(app)
             assert_canonical(keys)
-            # enter 和 c 都是「评论」，只显示排序更靠前的 ⏎
-            assert keys.count("⏎") == 1
-            assert "c" not in keys
+            # 评论只由 c 触发，回车不参与
+            assert "c" in keys
+            assert "⏎" not in keys
 
     asyncio.run(go())
 

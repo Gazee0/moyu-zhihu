@@ -587,8 +587,8 @@ def test_zero_comment_count_is_shown(monkeypatch: pytest.MonkeyPatch) -> None:
     asyncio.run(go())
 
 
-def test_enter_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
-    """阅读页回车 = 进入这条回答的评论（不是展开，也不是浏览器）。"""
+def test_c_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """阅读页按 c 进入这条回答的评论。"""
     from zhtui.app import ZhtuiApp
     from zhtui.ui.comments import CommentsScreen
     from zhtui.ui.reader import ReaderScreen
@@ -617,7 +617,7 @@ def test_enter_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
                         break
                 except Exception:
                     continue
-            await pilot.press("enter")
+            await pilot.press("c")
             for _ in range(80):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
