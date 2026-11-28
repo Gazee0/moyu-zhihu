@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from rich.cells import cell_len
+from rich.style import Style
 from rich.text import Text
 from textual import events, work
 from textual.app import ComposeResult
@@ -535,11 +536,13 @@ class HomeScreen(Screen):
                 excerpt = excerpt[:140].rstrip() + "…"
             body.append(excerpt + "\n\n", style=body_color)
 
-        if row.image_url:
-            if self._image_cls is None:
-                body.append(f"[图片] {inline.describe(self._protocol)}，按 o 打开\n\n", style=body_color)
-            elif self.app.config.image_mode != "thumb":
-                body.append("[图片] 已在设置里关闭，按 o 打开\n\n", style=body_color)
+        if row.image_url and (self._image_cls is None or self.app.config.image_mode != "thumb"):
+            # 画不出缩略图时，和正文里的图片一样只留一个带下划线的 [图片 1]
+            body.append(
+                "[图片 1]",
+                style=html_render.link_style(row.image_url) + Style(dim=True),
+            )
+            body.append("\n\n")
 
         body.append(row.hint + "\n", style=body_color)
         url = row.url

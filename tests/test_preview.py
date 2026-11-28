@@ -67,11 +67,10 @@ def test_preview_truncates_long_url_on_narrow_screen(monkeypatch: pytest.MonkeyP
 
 
 def test_preview_hints_when_terminal_lacks_protocol(monkeypatch: pytest.MonkeyPatch) -> None:
-    """测试环境是 dumb 终端：不应该画半块图，而是提示按 o 打开。"""
+    """测试环境是 dumb 终端：画不出缩略图，只留一个 [图片 1] 占位。"""
     monkeypatch.setattr("zhtui.ui.home.inline.detect", lambda: None)
     text = run_preview(ITEM, Config(), monkeypatch)
-    assert "不支持内联图片" in text
-    assert "按 o 打开" in text
+    assert "[图片 1]" in text
     assert "▀" not in text
 
 
@@ -80,7 +79,7 @@ def test_preview_without_image(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("zhtui.ui.home.inline.detect", lambda: None)
     text = run_preview(item, Config(), monkeypatch)
     assert "标题二" in text
-    assert "不支持内联图片" not in text
+    assert "[图片 1]" not in text
 
 
 # ---- 鼠标：悬浮预览 / 点击看图 ----
