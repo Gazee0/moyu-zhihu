@@ -52,7 +52,6 @@ class HelpScreen(ModalScreen):
             ("m", "老板键"),
             ("r", "刷新"),
             ("o", "用浏览器打开"),
-            ("鼠标", "悬停列表即预览，点击图片看原图"),
             ("q", "退出"),
         ):
             body.append(f"  {keys:<10}", style="bold")
