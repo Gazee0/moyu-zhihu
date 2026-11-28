@@ -217,6 +217,7 @@ class Answer:
     content_html: str = ""
     votes: int = 0
     comments: int = 0
+    favlists: int = 0
     created: int = 0
     updated: int = 0
 

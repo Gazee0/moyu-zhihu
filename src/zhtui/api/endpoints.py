@@ -63,7 +63,7 @@ def _collect(data: Any, parser) -> list[HotItem]:
 
 
 ANSWER_INCLUDE = (
-    "data[*].content,voteup_count,comment_count,created_time,updated_time,author,"
+    "data[*].content,voteup_count,comment_count,favlists_count,created_time,updated_time,author,"
     "question.detail,question.title,question.answer_count,question.follower_count"
 )
 
@@ -132,12 +132,15 @@ def _answer_of(raw: dict, *, qid: str = "", question_title: str = "") -> Answer:
         content_html=str(raw.get("content") or ""),
         votes=to_int(raw.get("voteup_count")),
         comments=to_int(raw.get("comment_count")),
+        favlists=to_int(raw.get("favlists_count")),
         created=to_int(raw.get("created_time")),
         updated=to_int(raw.get("updated_time")),
     )
 
 
-ANSWER_DETAIL_INCLUDE = "content,voteup_count,comment_count,created_time,updated_time,author,question"
+ANSWER_DETAIL_INCLUDE = (
+    "content,voteup_count,comment_count,favlists_count,created_time,updated_time,author,question"
+)
 
 
 def fetch_answer(client: Client, aid: str) -> Answer | None:
