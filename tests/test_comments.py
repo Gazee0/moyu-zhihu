@@ -340,3 +340,47 @@ def test_t_toggles_comment_order(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "排序：最新" in app.screen.query_one("#statusbar").content.plain
 
     asyncio.run(go())
+
+
+def test_toggle_order_resets_to_first_comment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """切排序后选中回到第一条，列表滚回顶部。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    items = [
+        Comment(cid=f"c{i}", author=f"用户{i}", content_html=f"<p>评论{i}</p>", votes=i)
+        for i in range(30)
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: (items, None, 30),
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 24)) as pilot:
+            app.push_screen(CommentsScreen("a1", "问题", "答主", "摘要"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#comments").children:
+                    break
+            view = app.screen.query_one("#comments")
+            view.index = 20
+            for _ in range(40):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if view.scroll_y > 0:
+                    break
+            assert view.scroll_y > 0
+
+            await pilot.press("t")
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if view.index == 0 and view.scroll_y == 0:
+                    break
+            assert view.index == 0, view.index
+            assert view.scroll_y == 0, view.scroll_y
+
+    asyncio.run(go())

@@ -40,7 +40,7 @@ class CommentsScreen(PageMixin, Screen):
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("n", "more", "更多回复"),
-        ("t", "toggle_order", "排序"),
+        ("t", "toggle_order", "切换排序"),
     ]
 
     def __init__(
@@ -145,6 +145,8 @@ class CommentsScreen(PageMixin, Screen):
         self.expanded.clear()
         # 顺序交给接口（order_by=score，和网页一致），这里不再按点赞重排
         self.fill(select=0)
+        # 切换排序 / 重新加载后回到第一条并滚到顶部
+        self.query_one("#comments", ListView).scroll_home(animate=False)
         if not self.comments:
             self.set_status("还没有评论")
 
@@ -363,4 +365,3 @@ class CommentsScreen(PageMixin, Screen):
             self.set_status("没有更多评论了")
 
     # ---- worker 线程回主线程 ----
-
