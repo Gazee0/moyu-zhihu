@@ -456,6 +456,8 @@ class HomeScreen(PageMixin, Screen):
         text.append(row.author or "匿名用户", style=f"bold {name}")
         if row.info:
             text.append("  " + row.info, style=muted)
+        if row.content_html:
+            text.append("  " + ("▾" if expanded else "▸"), style=muted)
         # 用户名 → 正文：同样是 0 行
         text.append("\n")
 

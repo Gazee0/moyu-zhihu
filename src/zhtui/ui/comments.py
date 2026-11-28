@@ -168,6 +168,9 @@ class CommentsScreen(PageMixin, Screen):
             meta.append(f"{comment.child_count} 条回复")
         if meta:
             text.append("  " + "  ".join(meta), style=muted)
+        if comment.child_count > 0:
+            expanded = comment.cid in self.expanded
+            text.append("  " + ("▾" if expanded else "▸"), style=muted)
         text.append("\n")
 
         body = html_render.render(comment.content_html, emphasize=False)
