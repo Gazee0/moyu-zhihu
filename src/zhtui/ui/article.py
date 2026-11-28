@@ -8,7 +8,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Static
+from textual.widgets import Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_article
@@ -16,6 +16,7 @@ from ..api.models import Article, format_count
 from ..render import html as html_render
 from . import palette
 from .avatar import avatar
+from .shortcuts import ShortcutBar
 from .common import PageMixin, fmt_date
 from .comments import CommentsScreen
 from .textfit import split_two_lines
@@ -51,7 +52,7 @@ class ArticleScreen(PageMixin, Screen):
                 yield Static(id="article-content")
         yield Static("", classes="gap")
         yield Static(id="statusbar")
-        yield Footer()
+        yield ShortcutBar()
 
     def on_mount(self) -> None:
         self.render_header()

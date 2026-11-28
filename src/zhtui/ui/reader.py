@@ -8,7 +8,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import Screen
-from textual.widgets import Footer, Label, ListItem, ListView, Static
+from textual.widgets import Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_answer, fetch_answers
@@ -16,6 +16,7 @@ from ..api.models import Answer, Question
 from ..render import html as html_render
 from . import palette
 from .avatar import avatar
+from .shortcuts import ShortcutBar
 from .common import PageMixin, excerpt, fmt_date
 from .comments import CommentsScreen
 from .textfit import clip_display_lines, split_two_lines
@@ -55,7 +56,7 @@ class ReaderScreen(PageMixin, Screen):
             yield ListView(id="answers")
         yield Static("", classes="gap")
         yield Static(id="statusbar")
-        yield Footer()
+        yield ShortcutBar()
 
     def on_mount(self) -> None:
         # 不预填：从推荐点进来时也等回答列表拉完再一次性渲染，

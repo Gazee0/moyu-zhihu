@@ -27,10 +27,9 @@ class FakeClient:
 
 
 def footer_keys(app) -> list[str]:
-    from textual.widgets import Footer
+    from zhtui.ui.shortcuts import ShortcutBar
 
-    footer = app.screen.query_one(Footer)
-    return [child.key_display for child in footer.query("FooterKey")]
+    return list(app.screen.query_one(ShortcutBar).keys)
 
 
 def test_home_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -13,7 +13,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Label, ListItem, ListView, Static
+from textual.widgets import Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_hot, fetch_recommend
@@ -23,6 +23,7 @@ from ..render import images, inline
 from . import palette
 from .article import ArticleScreen
 from .avatar import avatar
+from .shortcuts import ShortcutBar
 from .common import PageMixin, fmt_clock
 from .reader import ReaderScreen
 from .textfit import clip_display_lines, split_two_lines
@@ -168,7 +169,7 @@ class HomeScreen(PageMixin, Screen):
                     yield Static("▸ 点击查看原图", id="image-hint")
         yield Static("", classes="gap")
         yield Static(id="statusbar")
-        yield Footer()
+        yield ShortcutBar()
 
     def on_mount(self) -> None:
         self.show_identity()

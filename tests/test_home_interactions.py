@@ -152,10 +152,10 @@ def test_feed_index_is_left_aligned(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_hot_list_has_no_space_binding(monkeypatch: pytest.MonkeyPatch) -> None:
     """热榜没有可展开的内容：space 不显示，也不触发任何动作。"""
-    from textual.widgets import Footer
+    from zhtui.ui.shortcuts import ShortcutBar
 
     def footer_keys(app) -> list[str]:
-        return [c.key_display for c in app.screen.query_one(Footer).query("FooterKey")]
+        return list(app.screen.query_one(ShortcutBar).keys)
 
     async def go() -> None:
         app = make_app(monkeypatch)

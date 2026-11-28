@@ -16,13 +16,14 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import Screen
-from textual.widgets import Footer, Label, ListItem, ListView, Static
+from textual.widgets import Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
 from ..api.endpoints import fetch_child_comments, fetch_comments_bulk
 from ..api.models import Comment
 from ..render import html as html_render
 from .avatar import avatar
+from .shortcuts import ShortcutBar
 from .common import PageMixin, fmt_date
 from . import palette
 from .textfit import clip_display_lines
@@ -73,7 +74,7 @@ class CommentsScreen(PageMixin, Screen):
             yield ListView(id="comments")
         yield Static("", classes="gap")
         yield Static(id="statusbar")
-        yield Footer()
+        yield ShortcutBar()
 
     def on_mount(self) -> None:
         self.render_header()

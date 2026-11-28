@@ -57,3 +57,18 @@ class PageMixin:
             self.app.call_from_thread(fn, *args)
         except RuntimeError:
             pass
+
+
+# 底栏快捷键的统一顺序：所有页面都按这个序号排，谁没有就跳过
+KEY_ORDER = (
+    "escape",
+    "enter",
+    "space",
+    "c",
+    "o",
+    "t",
+    "r",
+    "s",
+    "q",
+    "question_mark",
+)

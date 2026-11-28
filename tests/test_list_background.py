@@ -61,8 +61,8 @@ def test_bars_have_no_background() -> None:
             await pilot.pause()
             for selector in ("#tabbar", "#statusbar"):
                 assert app.screen.query_one(selector).styles.background.a == 0, selector
-            from textual.widgets import Footer
+            from zhtui.ui.shortcuts import ShortcutBar
 
-            assert app.screen.query_one(Footer).styles.background.a == 0
+            assert app.screen.query_one(ShortcutBar).styles.background.a == 0
 
     asyncio.run(run())

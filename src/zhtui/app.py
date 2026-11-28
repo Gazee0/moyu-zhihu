@@ -100,8 +100,7 @@ class ZhtuiApp(App):
         scrollbar-background: transparent;
     }
     /* Textual 自带的填充背景（Footer、弹层遮罩、悬浮高亮）也清掉 */
-    Footer { background: transparent; }
-    ModalScreen { background: transparent; }
+        ModalScreen { background: transparent; }
     ListItem.-hovered { background: transparent; }
     #tabbar {
         height: 1;

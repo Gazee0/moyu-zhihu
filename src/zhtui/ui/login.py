@@ -14,7 +14,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Footer, Input, Label, ListItem, ListView, Static
+from textual.widgets import Input, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, Client
 from ..auth.cookie_text import parse_cookie_text
@@ -22,6 +22,7 @@ from ..auth.browser_window import capture_cookies_via_window
 from ..config import config_dir
 from ..session import Session, save_session
 from . import palette
+from .shortcuts import ShortcutBar
 
 
 class CookieModal(ModalScreen[Session | None]):
@@ -106,7 +107,7 @@ class LoginScreen(Screen):
             yield Static(id="login-status")
             yield ListView(id="login-methods")
             yield Static(id="login-hint")
-        yield Footer()
+        yield ShortcutBar()
 
     def on_mount(self) -> None:
         view = self.query_one("#login-methods", ListView)
