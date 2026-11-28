@@ -41,7 +41,7 @@ def run_reader(monkeypatch: pytest.MonkeyPatch, actions=None, question: Question
     payload = question or QUESTION
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (payload, ANSWERS, False),
+        lambda client, qid, **kwargs: (payload, ANSWERS, False),
     )
 
     async def go():
@@ -132,12 +132,31 @@ def test_status_falls_back_to_loaded_count(monkeypatch: pytest.MonkeyPatch) -> N
     run_reader(monkeypatch, check, question=empty_total)
 
 
-def test_fetch_answers_reads_total_from_paging() -> None:
-    """paging.totals 才是回答总数（网页上「共 N 个回答」用的就是它）。"""
+def test_fetch_answers_uses_feeds_and_reads_total() -> None:
+    """回答列表走 feeds 接口（和网页默认排序一致），总数来自 answers 的 paging.totals。"""
     from zhtui.api.endpoints import fetch_answers
 
     class FakeClient:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
         def get(self, url, params=None, headers=None):
+            self.calls.append(url)
+            if "/feeds" in url:
+                return {
+                    "data": [
+                        {
+                            "target": {
+                                "id": 7,
+                                "content": "<p>正文</p>",
+                                "author": {"name": "答主"},
+                                "voteup_count": 3,
+                                "question": {"title": "问题"},
+                            }
+                        }
+                    ],
+                    "paging": {"next": "https://www.zhihu.com/api/v4/questions/123/feeds?cursor=x&offset=1"},
+                }
             return {
                 "data": [
                     {
@@ -150,10 +169,49 @@ def test_fetch_answers_reads_total_from_paging() -> None:
                 "paging": {"is_end": False, "totals": 128},
             }
 
-    question, answers, has_more = fetch_answers(FakeClient(), "123", limit=10)
+    client = FakeClient()
+    question, answers, has_more = fetch_answers(client, "123", limit=10)
     assert question.answer_count == 128
     assert has_more is True
     assert answers[0].aid == "7"
+    assert answers[0].votes == 3
+    assert any("/feeds" in url for url in client.calls), client.calls
+
+
+def test_feeds_paging_follows_cursor() -> None:
+    """feeds 不支持 offset，翻页必须跟着 paging.next 走。"""
+    from zhtui.api.endpoints import fetch_answers
+
+    class FakeClient:
+        def __init__(self) -> None:
+            self.urls: list[str] = []
+
+        def get(self, url, params=None, headers=None):
+            self.urls.append(url)
+            if "/feeds" not in url:
+                return {"data": [], "paging": {"totals": 30}}
+            if "cursor=page2" in url:
+                return {"data": [], "paging": {}}
+            return {
+                "data": [
+                    {
+                        "target": {
+                            "id": 1,
+                            "content": "<p>x</p>",
+                            "author": {"name": "a"},
+                            "question": {"title": "问题"},
+                        }
+                    }
+                ],
+                "paging": {"next": "https://www.zhihu.com/api/v4/questions/1/feeds?cursor=page2&offset=1"},
+            }
+
+    client = FakeClient()
+    fetch_answers(client, "1", limit=10)
+    _q, page2, has_more = fetch_answers(client, "1", offset=10, limit=10)
+    assert any("cursor=page2" in url for url in client.urls), client.urls
+    assert has_more is False
+    assert page2 == []
 
 
 def test_expand_scrolls_item_to_top(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -173,7 +231,7 @@ def test_expand_scrolls_item_to_top(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (QUESTION, long_answers, False),
+        lambda client, qid, **kwargs: (QUESTION, long_answers, False),
     )
 
     async def go() -> tuple[float, int]:
@@ -226,7 +284,8 @@ def run_paged_reader(monkeypatch: pytest.MonkeyPatch, body) -> list[int]:
     calls: list[int] = []
     first, second = _answers(20), _answers(10, start=21)
 
-    def fetch(client, qid, offset=0, limit=10):
+    def fetch(client, qid, **kwargs):
+        offset = kwargs.get("offset", 0)
         calls.append(offset)
         if offset == 0:
             return Question(qid="123", title="问题", answer_count=30), first, True
@@ -323,9 +382,9 @@ def run_focus_reader(monkeypatch: pytest.MonkeyPatch, focus, body, page=None, fu
     )
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (
+        lambda client, qid, **kwargs: (
             Question(qid="123", title="问题", answer_count=30),
-            page if offset == 0 else [],
+            page if kwargs.get("offset", 0) == 0 else [],
             False,
         ),
     )
@@ -440,7 +499,7 @@ def test_reader_renders_once_when_entering_from_feed(monkeypatch: pytest.MonkeyP
     )
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (
+        lambda client, qid, **kwargs: (
             Question(qid="123", title="问题", answer_count=5),
             [focus, *_answers(2)],
             False,
@@ -490,7 +549,7 @@ def test_collapsed_answer_body_takes_at_most_three_lines(monkeypatch: pytest.Mon
     ]
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (QUESTION, answers, False),
+        lambda client, qid, **kwargs: (QUESTION, answers, False),
     )
 
     async def go():
@@ -538,7 +597,7 @@ def test_answer_header_shows_favorites(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (QUESTION, answers, False),
+        lambda client, qid, **kwargs: (QUESTION, answers, False),
     )
 
     async def go():
@@ -570,7 +629,7 @@ def test_zero_comment_count_is_shown(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (QUESTION, answers, False),
+        lambda client, qid, **kwargs: (QUESTION, answers, False),
     )
 
     async def go():
@@ -607,7 +666,7 @@ def test_c_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (QUESTION, answers, False),
+        lambda client, qid, **kwargs: (QUESTION, answers, False),
     )
 
     async def go():
@@ -677,7 +736,7 @@ def test_collapsed_answer_shows_reason(monkeypatch: pytest.MonkeyPatch) -> None:
     question = Question(qid="123", title="问题", answer_count=1)
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (question, answers, False),
+        lambda client, qid, **kwargs: (question, answers, False),
     )
 
     async def go():
@@ -698,5 +757,49 @@ def test_collapsed_answer_shows_reason(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "包含违规内容" in label, label
             status = app.screen.query_one("#statusbar").content.plain
             assert "已折叠 1" in status, status
+
+    asyncio.run(go())
+
+
+def test_t_toggles_answer_sort(monkeypatch: pytest.MonkeyPatch) -> None:
+    """阅读页按 t：默认 ↔ 最新，重新拉取并回到第一条。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.reader import ReaderScreen
+
+    calls: list[str] = []
+
+    def fake(client, qid, **kwargs):
+        calls.append(kwargs.get("sort_by", "default"))
+        return QUESTION, ANSWERS, False
+
+    monkeypatch.setattr("zhtui.ui.reader.fetch_answers", fake)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(ReaderScreen("123", "问题"))
+            for _ in range(120):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#answers").children:
+                        break
+                except Exception:
+                    continue
+            await pilot.pause()
+            assert "排序：默认" in app.screen.query_one("#statusbar").content.plain
+
+            await pilot.press("t")
+            for _ in range(120):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#answers").children and "排序：最新" in app.screen.query_one("#statusbar").content.plain:
+                        break
+                except Exception:
+                    continue
+            assert "created" in calls, calls
+            assert "排序：最新" in app.screen.query_one("#statusbar").content.plain
+            assert app.screen.query_one("#answers").index == 0
 
     asyncio.run(go())

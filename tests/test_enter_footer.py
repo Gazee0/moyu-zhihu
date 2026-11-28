@@ -63,7 +63,7 @@ def test_reader_footer_has_no_enter(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("zhtui.app.Client", FakeClient)
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (question, answers, False),
+        lambda client, qid, **kwargs: (question, answers, False),
     )
 
     async def go() -> None:

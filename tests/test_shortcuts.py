@@ -99,7 +99,7 @@ def test_reader_order_comments_only_with_c(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr("zhtui.app.Client", FakeClient)
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (question, answers, False),
+        lambda client, qid, **kwargs: (question, answers, False),
     )
 
     async def go() -> None:

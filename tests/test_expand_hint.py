@@ -47,7 +47,7 @@ def test_reader_answer_shows_expand_hint(monkeypatch: pytest.MonkeyPatch) -> Non
     answers = [Answer(aid="a1", qid="1", author=Author(name="答主"), content_html="<p>正文</p>", votes=5)]
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (question, answers, False),
+        lambda client, qid, **kwargs: (question, answers, False),
     )
 
     async def go() -> None:

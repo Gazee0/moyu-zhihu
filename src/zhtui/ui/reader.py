@@ -34,6 +34,7 @@ class ReaderScreen(PageMixin, Screen):
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("c", "comments", "评论"),
+        ("t", "toggle_sort", "排序"),
     ]
 
     def __init__(self, qid: str, title: str = "", focus: Answer | None = None) -> None:
@@ -45,6 +46,8 @@ class ReaderScreen(PageMixin, Screen):
         self.answers: list[Answer] = []
         self.expanded: set[str] = set()
         self.has_more = True
+        self.sort_by = "default"   # default=网页默认排序，created=按时间
+        self._focus_saved = focus
         self.busy = False
 
     # ---- 布局 ----
@@ -73,7 +76,7 @@ class ReaderScreen(PageMixin, Screen):
             self._fill_focus_content()
         try:
             question, answers, has_more = fetch_answers(
-                self.app.api, self.qid, offset=offset, limit=PAGE_SIZE
+                self.app.api, self.qid, offset=offset, limit=PAGE_SIZE, sort_by=self.sort_by
             )
         except AuthError:
             self.post(self.app.require_login)
@@ -275,7 +278,8 @@ class ReaderScreen(PageMixin, Screen):
         position = (view.index or 0) + 1 if loaded else 0
         folded = sum(1 for answer in self.answers if answer.collapsed) + self.hidden_count()
         tail = f"  已折叠 {folded}" if folded else ""
-        self.set_status(f"{position} / {total} 个回答{tail}")
+        mode = "最新" if self.sort_by == "created" else "默认"
+        self.set_status(f"{position} / {total} 个回答{tail}  排序：{mode}")
 
 
     def fail(self, message: str) -> None:
@@ -297,6 +301,17 @@ class ReaderScreen(PageMixin, Screen):
         if index >= len(self.answers) - 1 and self.has_more and not self.busy:
             self.busy = True
             self.load_answers(len(self.answers))
+
+    def action_toggle_sort(self) -> None:
+        """t：默认排序 ↔ 按时间。切换后清空列表、回到第一条。"""
+        self.sort_by = "created" if self.sort_by == "default" else "default"
+        self.answers = []
+        self.expanded.clear()
+        # 「按时间」不再把推荐回答置顶；切回默认时恢复
+        self.focus = self._focus_saved if self.sort_by == "default" else None
+        self.has_more = True
+        self.set_status("加载中…")
+        self.load_answers(0)
 
     def action_toggle(self) -> None:
         view = self.query_one("#answers", ListView)

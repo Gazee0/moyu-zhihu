@@ -69,6 +69,44 @@ ANSWER_INCLUDE = (
 )
 
 
+FEEDS_INCLUDE = (
+    "data[*].content,data[*].is_collapsed,data[*].collapse_reason,"
+    "data[*].voteup_count,data[*].comment_count,data[*].favlists_count,"
+    "data[*].created_time,data[*].updated_time,data[*].author,"
+    "data[*].question.title,data[*].question.detail"
+)
+
+# 阅读页的排序：default=网页的「默认排序」，created=网页的「按时间」
+SORT_ORDERS = {"default": "default", "created": "updated", "updated": "updated"}
+
+
+def _fetch_question_info(client: Client, qid: str) -> Question:
+    """问题标题/描述/回答总数：借回答列表的第一条拿 question.* 和 paging.totals。"""
+    data = client.get(
+        f"{API_V4}/questions/{qid}/answers",
+        params={"include": ANSWER_INCLUDE, "limit": 1, "offset": 0, "sort_by": "default"},
+    )
+    rows = data.get("data") if isinstance(data, dict) else None
+    first = rows[0] if isinstance(rows, list) and rows else {}
+    meta = first.get("question") if isinstance(first.get("question"), dict) else {}
+    paging = data.get("paging") if isinstance(data, dict) else {}
+    return Question(
+        qid=str(qid),
+        title=str(meta.get("title") or ""),
+        detail_html=str(meta.get("detail") or ""),
+        answer_count=to_int(meta.get("answer_count")) or to_int((paging or {}).get("totals")),
+        follower_count=to_int(meta.get("follower_count")),
+    )
+
+
+def _feed_next(client: Client) -> dict[tuple[str, str], str]:
+    cache = getattr(client, "_feed_next", None)
+    if cache is None:
+        cache = {}
+        client._feed_next = cache
+    return cache
+
+
 def fetch_answers(
     client: Client,
     qid: str,
@@ -79,42 +117,46 @@ def fetch_answers(
 ) -> tuple[Question, list[Answer], bool]:
     """问题详情 + 回答列表。
 
-    问题描述藏在回答列表的 `question.detail` 里——`/api/v4/questions/{id}` 已经
-    被知乎收紧成 403 了，这里是实测可用的绕法。
+    顺手用网页真正的列表接口：`/questions/{qid}/feeds?order=default|updated`。
+    `/questions/{qid}/answers` 的默认排序和网页不一致（网页的「默认排序」来自
+    feeds），所以这里两份都用：feeds 出回答，answers 只拿问题信息和总数。
+    翻页靠 `paging.next` 游标（feeds 不支持 offset），按顺序取下一页。
     返回 (问题, 回答列表, 是否还有更多)。
     """
-    data = client.get(
-        f"{API_V4}/questions/{qid}/answers",
-        params={
-            "include": ANSWER_INCLUDE,
-            "offset": offset,
-            "limit": limit,
-            "sort_by": sort_by,
-        },
-    )
-    rows = data.get("data") if isinstance(data, dict) else None
-    rows = rows if isinstance(rows, list) else []
+    order = SORT_ORDERS.get(sort_by, "default")
+    cache = _feed_next(client)
+    key = (str(qid), order)
 
     question = Question(qid=str(qid))
-    answers: list[Answer] = []
-    for raw in rows:
-        if not isinstance(raw, dict):
-            continue
-        meta = raw.get("question") if isinstance(raw.get("question"), dict) else {}
-        if meta and not question.title:
-            question.title = str(meta.get("title") or "")
-            question.detail_html = str(meta.get("detail") or "")
-            question.answer_count = to_int(meta.get("answer_count"))
-            question.follower_count = to_int(meta.get("follower_count"))
-        answers.append(_answer_of(raw, qid=str(qid), question_title=question.title))
+    if offset == 0:
+        question = _fetch_question_info(client, qid)
+        cache.pop(key, None)
+        data = client.get(
+            f"{API_V4}/questions/{qid}/feeds",
+            params={"offset": 0, "limit": limit, "order": order, "include": FEEDS_INCLUDE},
+        )
+    else:
+        cursor = cache.get(key)
+        if not cursor:
+            return question, [], False
+        data = client.get(cursor)
 
-    paging = data.get("paging") if isinstance(data, dict) else None
-    has_more = bool(paging.get("is_end") is False) if isinstance(paging, dict) else False
-    # 回答总数：paging.totals 是权威值（网页上"共 N 个回答"就用它），
-    # question.answer_count 有时不给，两个都拿不到就留在 0，界面只显示已加载数
-    if isinstance(paging, dict):
-        question.answer_count = question.answer_count or to_int(paging.get("totals"))
-    return question, answers, has_more
+    rows = data.get("data") if isinstance(data, dict) else None
+    rows = rows if isinstance(rows, list) else []
+    answers: list[Answer] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        target = row.get("target") if isinstance(row.get("target"), dict) else None
+        if not target:
+            continue
+        answers.append(_answer_of(target, qid=str(qid), question_title=question.title))
+
+    paging = data.get("paging") if isinstance(data, dict) else {}
+    next_url = (paging or {}).get("next") if isinstance(paging, dict) else None
+    if next_url:
+        cache[key] = str(next_url)
+    return question, answers, bool(next_url)
 
 
 def _answer_of(raw: dict, *, qid: str = "", question_title: str = "") -> Answer:

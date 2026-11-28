@@ -60,7 +60,7 @@ def make_app(monkeypatch: pytest.MonkeyPatch):
     )
     monkeypatch.setattr(
         "zhtui.ui.reader.fetch_answers",
-        lambda client, qid, offset=0, limit=10: (QUESTION, ANSWERS, False),
+        lambda client, qid, **kwargs: (QUESTION, ANSWERS, False),
     )
     monkeypatch.setattr(
         "zhtui.ui.comments.fetch_comments_bulk",
