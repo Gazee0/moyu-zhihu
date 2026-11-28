@@ -87,7 +87,7 @@ def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
     async def run() -> None:
         app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         async with app.run_test() as pilot:
-            await pilot.press("2")  # 切到热榜
+            await pilot.press("3")  # 切到热榜
             for _ in range(80):
                 await pilot.pause()
                 await asyncio.sleep(0.02)

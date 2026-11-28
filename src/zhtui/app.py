@@ -47,7 +47,7 @@ class HelpScreen(ModalScreen):
             ("q", "退出"),
             ("?", "帮助"),
             ("b", "老板键（再按一次回来）"),
-            ("1 / 2", "切换推荐 / 热榜"),
+            ("1 / 2 / 3", "关注 / 推荐 / 热榜"),
             ("↑ ↓", "上一条 / 下一条；文章页上下滚动"),
             ("⏎", "打开 / 确认"),
             ("space", "展开 / 收起；文章页翻页"),
@@ -118,8 +118,8 @@ class ZhtuiApp(App):
     #tabs { width: auto; color: $text-muted; }
     #who { width: 1fr; text-align: right; color: $text-muted; }
     #main { height: 1fr; }
-    /* 两个标签各用一个 ListView：切换只切显示，不重建列表 */
-    #list-feed, #list-hot {
+    /* 三个标签各用一个 ListView：切换只切显示，不重建列表 */
+    #list-follow, #list-feed, #list-hot {
         /* 热榜是左右两列，各占一半（右列的 1 格分隔线算在右列里） */
         width: 50%;
         /* 列表区不要底色：ListView 默认是 $surface，聚焦时还会叠 5% 前景 tint，都去掉 */
@@ -128,32 +128,35 @@ class ZhtuiApp(App):
         border: none;
         padding: 0;
     }
-    #list-feed { display: none; }
+    #list-follow, #list-feed { display: none; }
     /* Label 默认按内容撑宽，必须钉成 100% 才会按列表宽度换行 */
-    #list-feed Label, #list-hot Label { width: 100%; text-wrap: nowrap; }
+    #list-follow Label, #list-feed Label, #list-hot Label { width: 100%; text-wrap: nowrap; }
     #answers Label, #comments Label, #settings Label, #login-methods Label { width: 100%; }
-    #list-feed Label, #list-hot Label, #answers Label, #comments Label,
+    #list-follow Label, #list-feed Label, #list-hot Label, #answers Label, #comments Label,
     #settings Label, #login-methods Label {
         border-left: blank $surface;
         padding-left: 1;
     }
     /* 选中项不用整行底色，统一用左侧竖线 */
-    #list-feed ListItem, #list-hot ListItem, #answers ListItem, #comments ListItem,
-    #settings ListItem, #login-methods ListItem {
+    #list-follow ListItem, #list-feed ListItem, #list-hot ListItem, #answers ListItem,
+    #comments ListItem, #settings ListItem, #login-methods ListItem {
         background: transparent;
     }
     /* 条目间距用 margin（在边框外），选中竖线就不会把空行也包进去 */
-    #list-feed ListItem, #answers ListItem, #comments ListItem { margin-bottom: 1; }
+    #list-follow ListItem, #list-feed ListItem, #answers ListItem, #comments ListItem {
+        margin-bottom: 1;
+    }
     /* 最后一条不留尾距，否则列表底部会多出一行空白 */
+    #list-follow ListItem:last-child,
     #list-feed ListItem:last-child,
     #answers ListItem:last-child,
     #comments ListItem:last-child { margin-bottom: 0; }
-    #list-feed ListItem.-highlight, #list-hot ListItem.-highlight,
+    #list-follow ListItem.-highlight, #list-feed ListItem.-highlight, #list-hot ListItem.-highlight,
     #answers ListItem.-highlight, #comments ListItem.-highlight,
     #settings ListItem.-highlight, #login-methods ListItem.-highlight {
         background: transparent;
     }
-    #list-feed ListItem.-highlight Label, #list-hot ListItem.-highlight Label,
+    #list-follow ListItem.-highlight Label, #list-feed ListItem.-highlight Label, #list-hot ListItem.-highlight Label,
     #answers ListItem.-highlight Label, #comments ListItem.-highlight Label,
     #settings ListItem.-highlight Label, #login-methods ListItem.-highlight Label {
         background: transparent;
@@ -163,11 +166,14 @@ class ZhtuiApp(App):
         width: 1fr;
         border-left: solid $panel;
     }
-    /* 推荐模式：卡片流，不需要右侧预览 */
-    HomeScreen.feed-mode #preview { display: none; }
+    /* 关注/推荐模式：卡片流，不需要右侧预览 */
+    HomeScreen.follow-mode #preview, HomeScreen.feed-mode #preview { display: none; }
+    HomeScreen.follow-mode #list-follow { display: block; width: 100%; }
+    HomeScreen.follow-mode #list-feed, HomeScreen.follow-mode #list-hot { display: none; }
     HomeScreen.feed-mode #list-feed { display: block; width: 100%; }
-    HomeScreen.feed-mode #list-hot { display: none; }
-    /* 推荐卡片里的正文要自动换行，热榜的标题行才需要 nowrap */
+    HomeScreen.feed-mode #list-follow, HomeScreen.feed-mode #list-hot { display: none; }
+    /* 卡片里的正文要自动换行，热榜的标题行才需要 nowrap */
+    HomeScreen.follow-mode #list-follow Label,
     HomeScreen.feed-mode #list-feed Label { text-wrap: wrap; }
     #preview-scroll {
         width: 1fr;

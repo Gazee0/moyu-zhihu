@@ -276,7 +276,7 @@ def test_status_follows_tab(monkeypatch: pytest.MonkeyPatch) -> None:
                 if app.screen.query_one("#list-feed").children:
                     break
             await pilot.pause()
-            await pilot.press("1")
+            await pilot.press("2")
             for _ in range(40):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
@@ -284,7 +284,7 @@ def test_status_follows_tab(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             assert "推荐" in app.screen.query_one("#statusbar").content.plain
 
-            await pilot.press("2")
+            await pilot.press("3")
             for _ in range(40):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
@@ -368,7 +368,7 @@ def test_tabs_keep_independent_selection(monkeypatch: pytest.MonkeyPatch) -> Non
             feed_view.index = 2
             await pilot.pause()
 
-            await pilot.press("2")  # 切热榜
+            await pilot.press("3")  # 切热榜
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
@@ -377,7 +377,7 @@ def test_tabs_keep_independent_selection(monkeypatch: pytest.MonkeyPatch) -> Non
             hot_view.index = 0
             await pilot.pause()
 
-            await pilot.press("1")  # 切回推荐
+            await pilot.press("2")  # 切回推荐
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
@@ -386,7 +386,7 @@ def test_tabs_keep_independent_selection(monkeypatch: pytest.MonkeyPatch) -> Non
             assert feed_view.index == 2, "推荐应记得自己停在第 3 条"
             assert "-highlight" in feed_view.children[2].classes, "推荐的高亮/竖线应恢复"
 
-            await pilot.press("2")
+            await pilot.press("3")
             for _ in range(60):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
@@ -764,7 +764,7 @@ def test_hot_refresh_resets_selection_to_first(monkeypatch: pytest.MonkeyPatch) 
     async def go():
         app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
         async with app.run_test(size=(100, 40)) as pilot:
-            await pilot.press("2")
+            await pilot.press("3")
             view = app.screen.query_one("#list-hot")
             for _ in range(150):
                 await pilot.pause()
@@ -828,6 +828,10 @@ def test_switching_tabs_does_not_rebuild(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(
         "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: (_feed_page(1), None)
     )
+    # 切到关注再切回来时不要真的发请求
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_moments", lambda client, next_url=None, limit=10: ([], None)
+    )
 
     calls: list[str] = []
     original = HomeScreen.fill_rows
@@ -852,7 +856,7 @@ def test_switching_tabs_does_not_rebuild(monkeypatch: pytest.MonkeyPatch) -> Non
             await pilot.pause()
 
             # 第一次进热榜会把数据拉下来，这次允许重排
-            await pilot.press("2")
+            await pilot.press("3")
             for _ in range(120):
                 await pilot.pause()
                 await asyncio.sleep(0.02)

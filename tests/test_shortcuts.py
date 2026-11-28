@@ -81,7 +81,7 @@ def test_home_and_hot_order(monkeypatch: pytest.MonkeyPatch) -> None:
         async with app.run_test(size=(100, 30)) as pilot:
             await settle(pilot)
             assert_canonical(bar_keys(app))
-            await pilot.press("2")
+            await pilot.press("3")
             await settle(pilot)
             assert_canonical(bar_keys(app))
 

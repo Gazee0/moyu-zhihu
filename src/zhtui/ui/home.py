@@ -16,8 +16,8 @@ from textual.screen import Screen
 from textual.widgets import Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, RiskBlocked
-from ..api.endpoints import fetch_hot, fetch_recommend
-from ..api.models import Answer, Author, FeedItem, HotItem, format_count
+from ..api.endpoints import fetch_hot, fetch_moments, fetch_recommend
+from ..api.models import Answer, Author, FeedItem, HotItem, Moment, format_count
 from ..render import html as html_render
 from ..render import images, inline
 from . import palette
@@ -40,6 +40,7 @@ class Row:
 
     key: str
     title: str
+    action: str = ""          # 关注流的「XX 赞同了回答」，显示在标题上方
     list_meta: str = ""       # 列表第三行
     info: str = ""            # 预览里的统计行
     excerpt: str = ""
@@ -79,6 +80,32 @@ def row_from_hot(item: HotItem) -> Row:
     )
 
 
+def row_from_moment(moment: Moment) -> Row:
+    # 关注流的接口不返回收藏数，这里只显示赞同/评论/日期
+    info = [f"▲{format_count(moment.votes)}", f"评论{format_count(moment.comments)}"]
+    if moment.created:
+        info.append(datetime.fromtimestamp(moment.created).strftime("%Y-%m-%d"))
+    return Row(
+        key=f"moment:{moment.moment_id}",
+        title=moment.title,
+        action=moment.action,
+        list_meta=moment.action,
+        info="  ".join(info),
+        excerpt=moment.excerpt,
+        qid=moment.qid,
+        author=moment.author,
+        kind=moment.kind,
+        url=moment.url,
+        hint="Enter 阅读",
+        content_html=moment.content_html,
+        aid=moment.item_id if moment.kind == "answer" else "",
+        item_id=moment.item_id,
+        votes=moment.votes,
+        comments=moment.comments,
+        created=moment.created,
+    )
+
+
 def row_from_feed(item: FeedItem) -> Row:
     info = [
         f"▲{format_count(item.votes)}",
@@ -113,8 +140,9 @@ class HomeScreen(PageMixin, Screen):
     BINDINGS = [
         ("q", "app.quit", "退出"),
         ("question_mark", "app.help", "帮助"),
-        Binding("1", "tab_feed", "推荐", show=False),
-        Binding("2", "tab_hot", "热榜", show=False),
+        Binding("1", "tab_follow", "关注", show=False),
+        Binding("2", "tab_feed", "推荐", show=False),
+        Binding("3", "tab_hot", "热榜", show=False),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),   # 大写 R（开着大写锁/按住 Shift）也认
         ("space", "toggle", "展开/收起"),
@@ -128,12 +156,15 @@ class HomeScreen(PageMixin, Screen):
         self.mode = "feed"
         self.hot_rows: list[Row] = []
         self.feed_rows: list[Row] = []
+        self.follow_rows: list[Row] = []
         self.feed_next: str | None = None
+        self.follow_next: str | None = None
         self.feed_keys: set[str] = set()
-        # 两个标签各自记住自己的选中位置，互不影响
-        self.selection: dict[str, int] = {"feed": 0, "hot": 0}
+        self.follow_keys: set[str] = set()
+        # 三个标签各自记住自己的选中位置，互不影响
+        self.selection: dict[str, int] = {"follow": 0, "feed": 0, "hot": 0}
         # 每个列表是按多宽排的版；宽度没变就不用重建（切标签不该闪）
-        self._built_width: dict[str, int] = {"feed": -1, "hot": -1}
+        self._built_width: dict[str, int] = {"follow": -1, "feed": -1, "hot": -1}
         self.feed_expanded: set[str] = set()
         self.busy = False
         self._preview_seq = 0
@@ -147,9 +178,12 @@ class HomeScreen(PageMixin, Screen):
     def view(self, mode: str | None = None) -> ListView:
         return self.query_one(f"#list-{mode or self.mode}", ListView)
 
+    def rows_of(self, mode: str) -> list[Row]:
+        return {"follow": self.follow_rows, "hot": self.hot_rows}.get(mode, self.feed_rows)
+
     @property
     def rows(self) -> list[Row]:
-        return self.hot_rows if self.mode == "hot" else self.feed_rows
+        return self.rows_of(self.mode)
 
     # ---- 布局 ----
 
@@ -161,6 +195,7 @@ class HomeScreen(PageMixin, Screen):
         with Horizontal(id="main"):
             yield ListView(id="list-feed")
             yield ListView(id="list-hot")
+            yield ListView(id="list-follow")
             with Vertical(id="preview"):
                 with VerticalScroll(id="preview-scroll"):
                     yield Static(id="preview-body")
@@ -178,6 +213,7 @@ class HomeScreen(PageMixin, Screen):
         self.set_timer(0.5, lambda: setattr(self, "_mouse_ready", True))
         if self.app.session:
             self.add_class("feed-mode")
+            self.call_after_refresh(lambda: self.view("feed").focus())
             self.load_feed(pages=FEED_INITIAL_PAGES)
         else:
             self.show_guest()
@@ -192,6 +228,7 @@ class HomeScreen(PageMixin, Screen):
     def show_guest(self) -> None:
         """未登录时的主屏：不请求接口，引导去设置里登录。"""
         self.remove_class("feed-mode")
+        self.query_one("#list-follow", ListView).clear()
         self.query_one("#list-feed", ListView).clear()
         self.query_one("#list-hot", ListView).clear()
         self.hide_image()
@@ -209,10 +246,13 @@ class HomeScreen(PageMixin, Screen):
         feed_style = "reverse" if self.mode == "feed" else "dim"
         hot_style = "reverse" if self.mode == "hot" else "dim"
         self._tab_hits = []
+        follow_style = "reverse" if self.mode == "follow" else "dim"
         for label, mode, style in (
-            (" 1 推荐 ", "feed", feed_style),
+            (" 1 关注 ", "follow", follow_style),
             ("   ", "", None),
-            (" 2 热榜 ", "hot", hot_style),
+            (" 2 推荐 ", "feed", feed_style),
+            ("   ", "", None),
+            (" 3 热榜 ", "hot", hot_style),
         ):
             if not mode:
                 tabs.append(label)
@@ -225,12 +265,8 @@ class HomeScreen(PageMixin, Screen):
 
     def refresh_status(self) -> None:
         """切标签/刷新后状态栏跟着当前数据源走。"""
-        if self.mode == "hot":
-            self.set_status(f"热榜 {len(self.hot_rows)} 条  更新于 {fmt_clock()}")
-        else:
-            self.set_status(
-                f"推荐 {len(self.feed_rows)} 条  更新于 {fmt_clock()}"
-            )
+        label = {"follow": "关注", "feed": "推荐", "hot": "热榜"}[self.mode]
+        self.set_status(f"{label} {len(self.rows)} 条  更新于 {fmt_clock()}")
 
     # ---- 数据：热榜 ----
 
@@ -265,6 +301,71 @@ class HomeScreen(PageMixin, Screen):
         self.remove_class("feed-mode")
         self.fill_rows("hot", select=self.selection["hot"])
         self.set_status(f"热榜 {len(rows)} 条  更新于 {fmt_clock()}")
+
+    # ---- 数据：关注 ----
+
+    @work(thread=True, group="moments")
+    def load_moments(self, next_url: str | None = None, pages: int = 1) -> None:
+        self.busy = True
+        self.post(self.set_status, "加载中…")
+        if not self.follow_rows:
+            self.post(self.show_message, Text("加载中…", style="dim"))
+        cursor = next_url
+        for page in range(max(1, pages)):
+            try:
+                items, cursor = fetch_moments(self.app.api, next_url=cursor, limit=10)
+            except AuthError:
+                self.post(self.app.require_login)
+                return
+            except RiskBlocked as exc:
+                self.post(self.fail_with_hint, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
+                return
+            except ApiError as exc:
+                self.post(self.fail_with_hint, f"加载失败：{exc}", "按 r 重试")
+                return
+            more_pending = page + 1 < max(1, pages) and bool(cursor)
+            self.post(
+                self.apply_moments,
+                [row_from_moment(item) for item in items],
+                cursor,
+                page > 0 or next_url is not None,
+                more_pending,
+            )
+            if not cursor:
+                return
+
+    def apply_moments(
+        self,
+        rows: list[Row],
+        next_url: str | None,
+        append: bool,
+        more_pending: bool = False,
+    ) -> None:
+        self.busy = more_pending
+        self.follow_next = next_url
+        added: list[Row] = []
+        for row in rows:
+            if row.key in self.follow_keys:
+                continue
+            self.follow_keys.add(row.key)
+            added.append(row)
+        if not append:
+            self.follow_rows = added
+        else:
+            self.follow_rows.extend(added)
+        if self.mode != "follow":
+            return
+        if not self.follow_rows:
+            self.view("follow").clear()
+            self.show_message(Text("关注流是空的，按 r 重试", style="dim"))
+            self.set_status("关注为空")
+            return
+        view = self.view("follow")
+        if append and view.children:
+            self.append_rows("follow", added)
+        else:
+            self.fill_rows("follow", select=self.selection["follow"])
+        self.set_status(f"关注 {len(self.follow_rows)} 条  更新于 {fmt_clock()}")
 
     # ---- 数据：推荐 ----
 
@@ -343,7 +444,7 @@ class HomeScreen(PageMixin, Screen):
         if not self.is_mounted:
             return
         view = self.view(mode)
-        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        rows = self.rows_of(mode)
         # clear()/append() 是异步的：children 数量对不上说明还在换血，下一帧再来
         if len(view.children) != len(rows) or not rows:
             if attempt < 8:
@@ -385,7 +486,7 @@ class HomeScreen(PageMixin, Screen):
         self.set_status(f"推荐 {len(self.feed_rows)} 条  更新于 {fmt_clock()}")
 
     def _index_digits(self, mode: str) -> int:
-        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        rows = self.rows_of(mode)
         return max(1, len(str(max(1, len(rows)))))
 
     def list_width(self, mode: str) -> int:
@@ -394,14 +495,16 @@ class HomeScreen(PageMixin, Screen):
         available = lv.size.width
         if available < 20:
             available = (
-                self.size.width if mode == "feed" else max(20, int(self.size.width * 0.50))
+                self.size.width
+                if mode in ("feed", "follow")
+                else max(20, int(self.size.width * 0.50))
             )
         return max(16, available - 4)
 
     def fill_rows(self, mode: str, select: int | None = None) -> None:
         """按当前列表宽度重排某一页的每一行（窗口变窄/变宽时会重排）。"""
         lv = self.view(mode)
-        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        rows = self.rows_of(mode)
         keep = select if select is not None else (lv.index or 0)
         width = self.list_width(mode)
         self._built_width[mode] = width
@@ -422,7 +525,7 @@ class HomeScreen(PageMixin, Screen):
 
     def _row_text(self, mode: str, index: int, row: Row, width: int, digits: int | None = None) -> Text:
         """推荐用卡片（标题 + 作者 + 摘要/正文），热榜用三行紧凑样式。"""
-        if mode == "feed":
+        if mode in ("feed", "follow"):
             return self._card_text(index, row, width)
         return self._hot_text(index, row, width, digits or self._index_digits(mode))
 
@@ -440,6 +543,9 @@ class HomeScreen(PageMixin, Screen):
         heading = palette.title(self.app)
         name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
+        if row.action:
+            text.append(row.action, style=muted)
+            text.append("\n")
         text.append(f"{index} ", style=muted)
         if tag:
             text.append(tag, style=palette.name(self.app))
@@ -720,14 +826,21 @@ class HomeScreen(PageMixin, Screen):
         index = event.list_view.index
         if index is None:
             return
-        mode = "feed" if event.list_view.id == "list-feed" else "hot"
+        mode = {
+            "list-follow": "follow",
+            "list-feed": "feed",
+            "list-hot": "hot",
+        }.get(event.list_view.id or "", "hot")
         self.selection[mode] = index
         if mode != self.mode:
             return
         self.update_preview(index)
-        # 推荐流滚到底自动续拉
-        if mode == "feed" and index >= len(self.rows) - 1 and self.feed_next and not self.busy:
+        # 推荐 / 关注流滚到底自动续拉
+        last = index >= len(self.rows) - 1
+        if mode == "feed" and last and self.feed_next and not self.busy:
             self.load_feed(self.feed_next)
+        elif mode == "follow" and last and self.follow_next and not self.busy:
+            self.load_moments(self.follow_next)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         self.action_open()
@@ -793,11 +906,31 @@ class HomeScreen(PageMixin, Screen):
         self.selection[self.mode] = 0
         if self.mode == "hot":
             self.load_hot()
+        elif self.mode == "follow":
+            self.follow_rows = []
+            self.follow_keys = set()
+            self.follow_next = None
+            self.load_moments(pages=FEED_INITIAL_PAGES)
         else:
             self.feed_rows = []
             self.feed_keys = set()
             self.feed_next = None
             self.load_feed(pages=FEED_INITIAL_PAGES)
+
+    def action_tab_follow(self) -> None:
+        if not self.app.session:
+            self.show_guest()
+            return
+        self.mode = "follow"
+        self.add_class("follow-mode")
+        self.remove_class("feed-mode")
+        self.hide_image()
+        self.render_tabs()
+        self._sync_space_binding()
+        if self.follow_rows:
+            self.call_after_refresh(self._show_mode, "follow")
+        else:
+            self.load_moments(pages=FEED_INITIAL_PAGES)
 
     def action_tab_hot(self) -> None:
         if not self.app.session:
@@ -805,6 +938,7 @@ class HomeScreen(PageMixin, Screen):
             return
         self.mode = "hot"
         self.remove_class("feed-mode")
+        self.remove_class("follow-mode")
         self.render_tabs()
         self._sync_space_binding()
         if self.hot_rows:
@@ -819,6 +953,7 @@ class HomeScreen(PageMixin, Screen):
             return
         self.mode = "feed"
         self.add_class("feed-mode")
+        self.remove_class("follow-mode")
         self.hide_image()
         self.render_tabs()
         self._sync_space_binding()
@@ -837,7 +972,7 @@ class HomeScreen(PageMixin, Screen):
         self.refresh_bindings()
 
     def _show_mode(self, mode: str) -> None:
-        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        rows = self.rows_of(mode)
         if self._built_width.get(mode) != self.list_width(mode):
             # 宽度变了（刚切显示、列数不同）才重排
             self.fill_rows(mode, select=self.selection[mode])

@@ -22,7 +22,7 @@ def check_split(monkeypatch: pytest.MonkeyPatch, size: tuple[int, int], half: in
             config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "测试"})
         )
         async with app.run_test(size=size) as pilot:
-            await pilot.press("2")  # 切到热榜
+            await pilot.press("3")  # 切到热榜
             for _ in range(150):
                 await pilot.pause()
                 await asyncio.sleep(0.02)

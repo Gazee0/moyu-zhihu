@@ -83,8 +83,8 @@ def test_click_tab_switches_mode(monkeypatch: pytest.MonkeyPatch) -> None:
             await settle(pilot)
             screen = app.screen
             assert screen.mode == "feed"
-            # 点「2 热榜」的位置（「 1 推荐 」占 8 格，再接 3 格空隙）
-            await pilot.click("#tabs", offset=(12, 0))
+            # 点「3 热榜」的位置（「 1 关注 」8 格 + 3 空格 + 「 2 推荐 」8 格 + 3 空格）
+            await pilot.click("#tabs", offset=(24, 0))
             await settle(pilot, 40)
             assert app.screen.mode == "hot", "点标签应该切到热榜"
 
@@ -96,7 +96,7 @@ def test_index_numbers_are_right_aligned(monkeypatch: pytest.MonkeyPatch) -> Non
         app = make_app(monkeypatch)
         async with app.run_test(size=(100, 40)) as pilot:
             await settle(pilot)
-            await pilot.press("2")
+            await pilot.press("3")
             await settle(pilot, 60)
             view = app.screen.query_one("#list-hot")
             labels = [child.query_one("Label").content.plain.splitlines()[0] for child in view.children]
@@ -163,7 +163,7 @@ def test_hot_list_has_no_space_binding(monkeypatch: pytest.MonkeyPatch) -> None:
             await settle(pilot)
             assert "space" in footer_keys(app)
 
-            await pilot.press("2")
+            await pilot.press("3")
             await settle(pilot, 60)
             assert "space" not in footer_keys(app), footer_keys(app)
             before = app.screen.query_one("#statusbar").content.plain
@@ -172,7 +172,7 @@ def test_hot_list_has_no_space_binding(monkeypatch: pytest.MonkeyPatch) -> None:
             assert app.screen.query_one("#statusbar").content.plain == before
             assert app.screen.mode == "hot"
 
-            await pilot.press("1")
+            await pilot.press("2")
             await settle(pilot, 60)
             assert "space" in footer_keys(app)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .client import API_V4, BASE, ApiError, AuthError, Client, RiskBlocked
-from .models import Answer, Article, Author, Comment, FeedItem, HotItem, Question, to_int
+from .models import Answer, Article, Author, Comment, FeedItem, HotItem, Moment, Question, to_int
 
 HOT_RANK = f"{API_V4}/creators/rank/hot"
 HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
@@ -368,3 +368,37 @@ def fetch_recommend(
     has_more = isinstance(paging, dict) and not paging.get("is_end")
     nxt = (paging.get("next") or None) if has_more else None
     return items, nxt
+
+
+MOMENTS = f"{BASE}/api/v3/moments"
+MOMENTS_HEADERS = {
+    "referer": f"{BASE}/follow",
+    "x-requested-with": "fetch",
+    "x-api-version": "3.0.53",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
+}
+
+
+def fetch_moments(
+    client: Client,
+    *,
+    next_url: str | None = None,
+    limit: int = 10,
+) -> tuple[list[Moment], str | None]:
+    """关注流（网页 zhihu.com/follow 的那份时间线）。返回 (动态列表, 下一页)。"""
+    if next_url:
+        data = client.get(next_url, headers=MOMENTS_HEADERS)
+    else:
+        data = client.get(
+            MOMENTS,
+            params={"limit": limit, "desktop": "true"},
+            headers=MOMENTS_HEADERS,
+        )
+    rows = data.get("data") if isinstance(data, dict) else None
+    rows = rows if isinstance(rows, list) else []
+    items = [item for item in (Moment.from_raw(raw) for raw in rows if isinstance(raw, dict)) if item]
+    paging = data.get("paging") if isinstance(data, dict) else {}
+    cursor = (paging or {}).get("next") if isinstance(paging, dict) else None
+    return items, str(cursor) if cursor else None

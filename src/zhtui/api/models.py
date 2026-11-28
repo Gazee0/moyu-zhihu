@@ -278,3 +278,59 @@ class Article:
             updated=to_int(raw.get("updated_time") or raw.get("updated")),
             url=f"https://zhuanlan.zhihu.com/p/{ident}",
         )
+
+
+@dataclass(slots=True)
+class Moment:
+    """关注流的一条动态（别人赞同/发布了回答或文章）。"""
+
+    moment_id: str = ""
+    action: str = ""            # 「弗兰克扬赞同了回答」
+    created: int = 0
+    kind: str = "answer"        # answer | article
+    item_id: str = ""
+    qid: str = ""
+    title: str = ""
+    author: str = ""
+    headline: str = ""
+    excerpt: str = ""
+    votes: int = 0
+    comments: int = 0
+    content_html: str = ""
+    url: str = ""
+
+    @classmethod
+    def from_raw(cls, raw: dict[str, Any]) -> "Moment | None":
+        target = raw.get("target") if isinstance(raw.get("target"), dict) else {}
+        kind = str(target.get("type") or "")
+        if kind not in ("answer", "article"):
+            return None
+        item_id = str(target.get("id") or "")
+        if not item_id:
+            return None
+        author = target.get("author") if isinstance(target.get("author"), dict) else {}
+        question = target.get("question") if isinstance(target.get("question"), dict) else {}
+        if kind == "answer":
+            qid = str(question.get("id") or "")
+            title = _text(question.get("title"))
+            url = f"https://www.zhihu.com/question/{qid}/answer/{item_id}"
+        else:
+            qid = ""
+            title = _text(target.get("title"))
+            url = f"https://zhuanlan.zhihu.com/p/{item_id}"
+        return cls(
+            moment_id=str(raw.get("id") or item_id),
+            action=_text(raw.get("action_text")),
+            created=to_int(raw.get("created_time")),
+            kind=kind,
+            item_id=item_id,
+            qid=qid,
+            title=title or _text(target.get("excerpt")) or "(无标题)",
+            author=_text(author.get("name")) or "匿名用户",
+            headline=_text(author.get("headline")),
+            excerpt=_text(target.get("excerpt")) or _text(target.get("excerpt_new")),
+            votes=to_int(target.get("voteup_count")),
+            comments=to_int(target.get("comment_count")),
+            content_html=_text(target.get("content")),
+            url=url,
+        )

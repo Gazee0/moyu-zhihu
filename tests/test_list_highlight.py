@@ -104,13 +104,13 @@ def test_switching_tabs_leaves_single_highlight(monkeypatch: pytest.MonkeyPatch)
         feed_view.index = 2
         await settle(pilot)
 
-        await pilot.press("2")
+        await pilot.press("3")
         await settle(pilot)
         assert highlighted(hot_view) == [0]
         assert orphan_classes(hot_view) == []
         assert orphan_classes(feed_view) == []
 
-        await pilot.press("1")
+        await pilot.press("2")
         await settle(pilot)
         assert highlighted(feed_view) == [2]
         assert orphan_classes(feed_view) == []
