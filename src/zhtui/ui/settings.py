@@ -64,6 +64,16 @@ class SettingsScreen(PageMixin, Screen):
             view.append(ListItem(Label(self.render_row(index, label, value))))
         if len(view.children):
             view.index = min(select, len(view.children) - 1)
+        self.update_status()
+
+    def update_status(self) -> None:
+        view = self.query_one("#settings", ListView)
+        total = len(self.rows())
+        position = (view.index or 0) + 1 if total else 0
+        self.set_status(f"{position}/{total}")
+
+    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        self.update_status()
 
     def refresh_rows(self) -> None:
         """原地刷新各行文字，避免重建列表丢掉选中态。"""

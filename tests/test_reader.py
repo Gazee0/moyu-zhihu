@@ -109,8 +109,8 @@ def test_space_expands_and_collapses(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_status_shows_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     async def check(app, pilot):
         status = app.screen.query_one("#statusbar").content.plain
-        # QUESTION.answer_count = 42，当前加载了 2 条
-        assert "2 / 42 个回答" in status
+        # QUESTION.answer_count = 42，当前选中第 1 条
+        assert "1 / 42 个回答" in status
 
     run_reader(monkeypatch, check)
 
@@ -121,8 +121,8 @@ def test_status_falls_back_to_loaded_count(monkeypatch: pytest.MonkeyPatch) -> N
 
     async def check(app, pilot):
         status = app.screen.query_one("#statusbar").content.plain
-        assert status.startswith("2 个回答")
-        assert "/" not in status.split("·")[0]
+        # 总数未知时退回已加载数：当前第 1 条 / 已加载 2 条
+        assert status.startswith("1 / 2 个回答")
 
     run_reader(monkeypatch, check, question=empty_total)
 
@@ -384,7 +384,7 @@ def test_pins_feed_answer_first(monkeypatch: pytest.MonkeyPatch) -> None:
         assert "-highlight" in view.children[0].classes, "置顶那条要有选中竖线"
         assert "点进来的正文内容" in first, "置顶那条默认展开，直接看全文"
         assert first.startswith("1 "), "置顶那条行首是序号"
-        assert "4 / 30 个回答" in screen.query_one("#statusbar").content.plain
+        assert "1 / 30 个回答" in screen.query_one("#statusbar").content.plain
 
     run_focus_reader(monkeypatch, focus, body, page=[others[0], focus, others[1], others[2]])
 
@@ -627,3 +627,19 @@ def test_c_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
             assert app.screen.aid == "a1"
 
     asyncio.run(go())
+
+
+def test_status_position_follows_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """阅读页状态栏的「第几条」跟着选中变化。"""
+    async def check(app, pilot):
+        view = app.screen.query_one("#answers")
+        view.index = 1
+        for _ in range(30):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            status = app.screen.query_one("#statusbar").content.plain
+            if status.startswith("2 /"):
+                break
+        assert status.startswith("2 / 42 个回答"), status
+
+    run_reader(monkeypatch, check)

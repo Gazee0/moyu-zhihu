@@ -255,12 +255,10 @@ class ReaderScreen(PageMixin, Screen):
 
     def update_status(self) -> None:
         loaded = len(self.answers)
-        total = self.question.answer_count
-        # 只留「已加载 / 总数 个回答」，展开数和「还有更多」不再占地方
-        if total and total > loaded:
-            self.set_status(f"{loaded} / {total} 个回答")
-        else:
-            self.set_status(f"{loaded} 个回答")
+        total = self.question.answer_count or loaded
+        view = self.query_one("#answers", ListView)
+        position = (view.index or 0) + 1 if loaded else 0
+        self.set_status(f"{position} / {total} 个回答")
 
 
     def fail(self, message: str) -> None:
@@ -273,6 +271,7 @@ class ReaderScreen(PageMixin, Screen):
     # ---- 交互 ----
 
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        self.update_status()
         index = event.list_view.index
         if index is None:
             return

@@ -128,3 +128,31 @@ def test_escape_returns_from_pushed_login(monkeypatch: pytest.MonkeyPatch) -> No
         assert isinstance(app.screen, SettingsScreen)
 
     run_home(monkeypatch, check)
+
+
+def test_settings_status_shows_position(monkeypatch: pytest.MonkeyPatch) -> None:
+    """设置页状态栏显示「当前第几项/总项数」。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.settings import SettingsScreen
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=None)
+        async with app.run_test(size=(90, 24)) as pilot:
+            app.push_screen(SettingsScreen())
+            for _ in range(30):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+            status = app.screen.query_one("#statusbar").content.plain
+            assert status.startswith("1/4"), status
+
+            view = app.screen.query_one("#settings")
+            view.index = 2
+            for _ in range(30):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                status = app.screen.query_one("#statusbar").content.plain
+                if status.startswith("3/4"):
+                    break
+            assert status.startswith("3/4"), status
+
+    asyncio.run(go())
