@@ -268,3 +268,35 @@ def test_header_shows_answer_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "答主甲" in lines[1] and "这是我原来的回答" in lines[1]
 
     asyncio.run(go())
+
+
+def test_status_shows_total_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    """状态栏显示接口给的全部评论数（根评论 + 回复），不是已加载的根评论数。"""
+    from zhtui.ui.comments import CommentsScreen
+
+    roots = [Comment(cid="c1", author="甲", content_html="<p>评论一</p>", votes=3)]
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: (roots, None, 120),
+    )
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_child_comments",
+        lambda client, cid, limit=20, cursor=None: ([], None, 0),
+    )
+
+    async def go() -> None:
+        from zhtui.app import ZhtuiApp
+
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(CommentsScreen("a1", "问题", "答主", "摘要"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#comments").children:
+                    break
+            await pilot.pause()
+            status = app.screen.query_one("#statusbar").content.plain
+            assert "120 条评论" in status, status
+
+    asyncio.run(go())

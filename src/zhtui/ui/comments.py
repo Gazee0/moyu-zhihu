@@ -62,6 +62,7 @@ class CommentsScreen(PageMixin, Screen):
         self.reply_cursor: dict[str, str | None] = {}
         self.expanded: set[str] = set()
         self.cursor: str | None = None
+        self.total = 0
         self.busy = False
 
     # ---- 布局 ----
@@ -108,7 +109,7 @@ class CommentsScreen(PageMixin, Screen):
         if not self.comments:
             self.post(self.set_status, "加载中…")
         try:
-            comments, cursor, _total = fetch_comments_bulk(
+            comments, cursor, total = fetch_comments_bulk(
                 self.app.api, self.aid, pages=BULK_PAGES, kind=self.kind
             )
         except AuthError:
@@ -120,11 +121,12 @@ class CommentsScreen(PageMixin, Screen):
         except ApiError as exc:
             self.post(self.fail, f"加载失败：{exc}")
             return
-        self.post(self.apply, comments, cursor)
+        self.post(self.apply, comments, cursor, total)
 
-    def apply(self, comments: list[Comment], cursor: str | None) -> None:
+    def apply(self, comments: list[Comment], cursor: str | None, total: int = 0) -> None:
         self.busy = False
         self.cursor = cursor
+        self.total = total
         # 同一页里偶尔会重复出现同一条评论，按 id 去重
         seen: set[str] = set()
         self.comments = []
@@ -210,8 +212,10 @@ class CommentsScreen(PageMixin, Screen):
         return text
 
     def update_status(self) -> None:
+        # total 是接口给的全部评论数（根评论 + 回复），比已加载的根评论多
+        count = self.total or len(self.comments)
         tail = "  还有更多" if self.cursor else ""
-        self.set_status(f"{len(self.comments)} 条评论{tail}")
+        self.set_status(f"{count} 条评论{tail}")
 
 
     def fail(self, message: str) -> None:
