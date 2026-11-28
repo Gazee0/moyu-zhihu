@@ -399,12 +399,13 @@ def test_space_still_toggles_comment(monkeypatch: pytest.MonkeyPatch) -> None:
     run_comments(monkeypatch, check)
 
 
-def test_comment_votes_use_heart_icon(monkeypatch: pytest.MonkeyPatch) -> None:
-    """评论的点赞用 ♡，不用回答的 ▲。"""
+def test_comment_votes_use_like_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """评论的点赞用「喜欢 N」，不用符号（符号在终端里会叠字/变色）。"""
     async def check(app, pilot):
         label = app.screen.query_one("#comments").children[0].query_one("Label")
         first = label.content.plain.splitlines()[0]
-        assert "♡" in first, first
+        assert "喜欢" in first, first
+        assert "♡" not in first, first
         assert "▲" not in first, first
 
     run_comments(monkeypatch, check)

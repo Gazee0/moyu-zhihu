@@ -183,7 +183,7 @@ class CommentsScreen(PageMixin, Screen):
         text.append(comment.author, style=f"bold {name}")
         meta = []
         if comment.votes:
-            meta.append(f"♡{comment.votes}")
+            meta.append(f"喜欢{comment.votes}")
         when = fmt_date(comment.created)
         if when:
             meta.append(when)
@@ -217,7 +217,7 @@ class CommentsScreen(PageMixin, Screen):
                 if target and target != reply.author and reply.reply_to_id != comment.cid:
                     text.append(f" @{target}", style=muted)
                 if reply.votes:
-                    text.append(f"  ♡{reply.votes}", style=muted)
+                    text.append(f"  喜欢{reply.votes}", style=muted)
                 text.append("\n      ", style="")
                 reply_body = html_render.render(reply.content_html, emphasize=False)
                 start = len(text)
