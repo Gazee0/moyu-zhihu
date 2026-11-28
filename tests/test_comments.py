@@ -241,7 +241,7 @@ def test_status_shows_total_count(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             await pilot.pause()
             status = app.screen.query_one("#statusbar").content.plain
-            assert "120 条评论" in status, status
+            assert "1/1 条评论" in status and "共 120 条" in status, status
 
     asyncio.run(go())
 
@@ -485,7 +485,7 @@ def test_status_shows_current_comment_position(monkeypatch: pytest.MonkeyPatch) 
                     continue
             await pilot.pause()
             status = app.screen.query_one("#statusbar").content.plain
-            assert status.startswith("1/2848"), status
+            assert status.startswith("1/3 条评论") and "共 2848 条" in status, status
 
             view = app.screen.query_one("#comments")
             view.index = 2
@@ -495,6 +495,6 @@ def test_status_shows_current_comment_position(monkeypatch: pytest.MonkeyPatch) 
                 status = app.screen.query_one("#statusbar").content.plain
                 if status.startswith("3/2848"):
                     break
-            assert status.startswith("3/2848"), status
+            assert status.startswith("3/3 条评论") and "共 2848 条" in status, status
 
     asyncio.run(go())

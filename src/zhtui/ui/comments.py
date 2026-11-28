@@ -234,12 +234,14 @@ class CommentsScreen(PageMixin, Screen):
         return text
 
     def update_status(self) -> None:
-        # total 是接口给的全部评论数（根评论 + 回复），比已加载的根评论多
-        count = self.total or len(self.comments)
+        # 分母用「列表里的根评论数」：接口的 total 还包含子回复，拿它当分母会对不上
+        roots = len(self.comments)
         view = self.query_one("#comments", ListView)
-        position = (view.index or 0) + 1 if self.comments else 0
+        position = (view.index or 0) + 1 if roots else 0
         mode = "最新" if self.order_by == "ts" else "默认"
-        self.set_status(f"{position}/{count} 条评论  评论排序：{mode}")
+        # 有子回复时另外标出全部条数（根评论 + 回复）
+        tally = f"  共 {self.total} 条" if self.total and self.total > roots else ""
+        self.set_status(f"{position}/{roots} 条评论{tally}  评论排序：{mode}")
 
     def action_open_browser(self) -> None:
         """o：在浏览器里打开这条内容。"""
