@@ -73,3 +73,30 @@ def test_emphasize_false_drops_all_bold() -> None:
 def test_emphasize_true_keeps_bold() -> None:
     art = h.render("<p>普通<strong>粗</strong></p>")
     assert [span for span in art.spans if "bold" in str(span.style)]
+
+
+# ---- 链接形态 ----
+
+
+def test_real_url_unwraps_link_zhihu() -> None:
+    assert (
+        h.real_url("https://link.zhihu.com/?target=https%3A//example.com/a%3Fb%3D1")
+        == "https://example.com/a?b=1"
+    )
+
+
+def test_real_url_fixes_protocol_relative() -> None:
+    assert h.real_url("//www.zhihu.com/people/abc") == "https://www.zhihu.com/people/abc"
+    assert (
+        h.real_url("//www.zhihu.com/question/1/answer/2")
+        == "https://www.zhihu.com/question/1/answer/2"
+    )
+
+
+def test_real_url_fixes_relative_path() -> None:
+    assert h.real_url("/question/123") == "https://www.zhihu.com/question/123"
+
+
+def test_real_url_keeps_absolute() -> None:
+    assert h.real_url("https://example.com/x") == "https://example.com/x"
+    assert h.real_url("") == ""

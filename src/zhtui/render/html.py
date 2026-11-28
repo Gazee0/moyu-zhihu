@@ -36,12 +36,27 @@ SKIP = {"script", "style", "noscript"}
 
 
 def real_url(href: str) -> str:
-    """还原知乎外链跳转地址（link.zhihu.com/?target=...）。"""
+    """把知乎正文里的各种 href 还原成能直接打开的绝对地址。
+
+    见过的形态：
+    - `https://link.zhihu.com/?target=<urlencoded>` —— 外链都走这个跳转
+    - `//www.zhihu.com/people/...`、`//www.zhihu.com/question/.../answer/...`
+      —— 协议相对地址（@某人、站内链接），直接丢给浏览器打不开
+    - `/question/123` —— 站内相对路径
+    """
+    href = (href or "").strip()
+    if not href:
+        return ""
     parsed = urlparse(href)
     if parsed.netloc == "link.zhihu.com":
         target = parse_qs(parsed.query).get("target")
         if target:
-            return unquote(target[0])
+            href = unquote(target[0])
+            parsed = urlparse(href)
+    if href.startswith("//"):
+        return f"https:{href}"
+    if href.startswith("/"):
+        return f"https://www.zhihu.com{href}"
     return href
 
 
