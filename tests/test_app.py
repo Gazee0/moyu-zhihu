@@ -108,8 +108,8 @@ def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
     asyncio.run(run())
 
 
-def test_help_lists_all_shortcuts() -> None:
-    """帮助里把各页面的快捷键都写全。"""
+def test_help_lists_each_shortcut_once() -> None:
+    """帮助用通用写法：每个快捷键只出现一次，不按页面重复列。"""
     from textual.widgets import Static
 
     async def go() -> None:
@@ -121,11 +121,9 @@ def test_help_lists_all_shortcuts() -> None:
                 await pilot.pause()
                 await asyncio.sleep(0.02)
             body = app.screen.query_one("#dialog-body Static", Static).content.plain
-            for text in (
-                "全局", "推荐 / 热榜", "阅读页", "文章页", "评论页", "设置", "登录",
-                "q", "?", "b", "1 / 2", "s", "⏎", "space", "o", "r / R",
-                "c", "t", "g / G", "Esc",
-            ):
-                assert text in body, f"帮助里缺少 {text!r}"
+            for keys in ("q", "?", "b", "1 / 2", "↑ ↓", "⏎", "space", "c", "o", "t", "r / R", "g / G", "Esc", "s"):
+                count = body.count("  " + keys + " ")
+                assert count == 1, f"{keys!r} 应只出现一次，实际 {count}"
+            assert "全局" not in body, "不应该再按页面分组"
 
     asyncio.run(go())
