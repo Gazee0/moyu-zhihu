@@ -29,8 +29,8 @@ from . import palette
 from .textfit import clip_display_lines
 
 BULK_PAGES = 5         # 一次最多拉 5 页（每页 20 条，和网页一致）
-# 点赞图标：U+2764 + VS15（文本呈现），强制单色；VS16 会变彩色 emoji
-LIKE_ICON = "\u2764\ufe0e"
+# 点赞图标：U+2665（文本符号，单色；U+2764 会被终端画成彩色 emoji）
+LIKE_ICON = "\u2665"
 CONTENT_MAX_LINES = 5
 REPLY_MAX_LINES = 2
 
@@ -185,7 +185,7 @@ class CommentsScreen(PageMixin, Screen):
         text.append(comment.author, style=f"bold {name}")
         meta = []
         if comment.votes:
-            meta.append(f"{LIKE_ICON}{comment.votes}")
+            meta.append(f"{LIKE_ICON} {comment.votes}")
         when = fmt_date(comment.created)
         if when:
             meta.append(when)
@@ -217,9 +217,9 @@ class CommentsScreen(PageMixin, Screen):
                 # 直接回楼主是默认行为，不重复写「@楼主」；回复其他人时才标出
                 target = names.get(reply.reply_to_id, "") or reply.reply_to
                 if target and target != reply.author and reply.reply_to_id != comment.cid:
-                    text.append(f" @{target}", style=muted)
+                    text.append(f" ▶ {target}", style=muted)
                 if reply.votes:
-                    text.append(f"  {LIKE_ICON}{reply.votes}", style=muted)
+                    text.append(f"  {LIKE_ICON} {reply.votes}", style=muted)
                 text.append("\n      ", style="")
                 reply_body = html_render.render(reply.content_html, emphasize=False)
                 start = len(text)

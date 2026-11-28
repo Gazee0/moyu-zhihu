@@ -400,11 +400,11 @@ def test_space_still_toggles_comment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_comment_votes_use_monochrome_heart(monkeypatch: pytest.MonkeyPatch) -> None:
-    """评论点赞用单色 ❤（U+2764 + VS15），不是彩色 emoji、也不是 ▲。"""
+    """评论点赞用单色 ♥（U+2665 文本符号），不是彩色 emoji、也不是 ▲。"""
     async def check(app, pilot):
         label = app.screen.query_one("#comments").children[0].query_one("Label")
         first = label.content.plain.splitlines()[0]
-        assert "\u2764" in first, first
+        assert "\u2665" in first, first
         assert "\ufe0f" not in first, "不能带 VS16，否则会变彩色 emoji"
         assert "喜欢" not in first, first
         assert "▲" not in first, first
