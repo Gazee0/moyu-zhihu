@@ -148,3 +148,18 @@ def test_shorten_url_text_keeps_first_path_segment() -> None:
     assert h.shorten_url_text("https://github.com/forthespada/CS-Books") == (
         "https://github.com/forthespada…"
     )
+
+
+def test_link_has_no_underline_and_does_not_leak() -> None:
+    """网页端的链接没有下划线；而且链接样式只能作用于锚内部。"""
+    art = h.render('<p><a href="https://a.com">了解更多</a> 后面的正文</p>')
+    linked = [
+        (art.plain[span.start : span.end], span.style)
+        for span in art.spans
+        if span.style and span.style.link
+    ]
+    assert [text for text, _ in linked] == ["了解更多"]
+    assert linked[0][1].underline is not True
+    # 链接之后的文字不能被带上链接样式
+    tail = art.plain.index("后面的正文")
+    assert all(span.end <= tail for span in art.spans if span.style and span.style.link)

@@ -540,7 +540,7 @@ class HomeScreen(Screen):
             # 画不出缩略图时，和正文里的图片一样只留一个带下划线的 [图片 1]
             body.append(
                 "[图片 1]",
-                style=html_render.link_style(row.image_url) + Style(dim=True),
+                style=html_render.link_style(row.image_url) + Style(underline=True, dim=True),
             )
             body.append("\n\n")
 

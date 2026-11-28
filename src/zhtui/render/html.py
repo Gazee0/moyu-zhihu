@@ -87,7 +87,8 @@ def real_url(href: str) -> str:
 
 
 def link_style(url: str) -> Style:
-    return Style(underline=True, link=url, meta={"@click": f"app.open_url({url!r})"})
+    """链接样式：不加下划线（网页端也只有颜色区分），但保留可点击。"""
+    return Style(link=url, meta={"@click": f"app.open_url({url!r})"})
 
 
 def _without_bold(style: Style) -> Style:
@@ -255,7 +256,7 @@ class _Renderer(HTMLParser):
         label = f"[图片 {self.image_index}]"
         # 图片只留一个 [图片 N]，本身就是链接（带下划线），不再额外写「链接」
         if src.startswith("http"):
-            self._write(label, link_style(src) + Style(dim=True))
+            self._write(label, link_style(src) + Style(underline=True, dim=True))
         else:
             self._write(label, Style(dim=True))
         self._newline(1)
@@ -275,6 +276,8 @@ class _Renderer(HTMLParser):
             if self.video_stack and self.video_stack.pop():
                 self.skip_depth = max(0, self.skip_depth - 1)
                 return
+            # 链接样式只作用于锚内部，否则后面的正文会一路带着链接/下划线
+            self._pop(tag)
         if self.skip_depth:
             return
 
