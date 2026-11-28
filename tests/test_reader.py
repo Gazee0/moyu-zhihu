@@ -585,3 +585,45 @@ def test_zero_comment_count_is_shown(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "评论0" in header.splitlines()[0], header
 
     asyncio.run(go())
+
+
+def test_enter_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """阅读页回车 = 进入这条回答的评论（不是展开，也不是浏览器）。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+    from zhtui.ui.reader import ReaderScreen
+
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: ([], None, 0),
+    )
+    answers = [
+        Answer(aid="a1", qid="123", author=Author(name="答主甲"), content_html="<p>正文</p>", votes=5)
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, offset=0, limit=10: (QUESTION, answers, False),
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(ReaderScreen("123", "问题"))
+            for _ in range(200):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if app.screen.query_one("#answers").children:
+                        break
+                except Exception:
+                    continue
+            await pilot.press("enter")
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if isinstance(app.screen, CommentsScreen):
+                    break
+            assert isinstance(app.screen, CommentsScreen), type(app.screen).__name__
+            assert app.screen.aid == "a1"
+
+    asyncio.run(go())

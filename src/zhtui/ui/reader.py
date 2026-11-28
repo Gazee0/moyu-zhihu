@@ -29,7 +29,7 @@ class ReaderScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "返回"),
         ("space", "toggle", "展开/收起"),
-        ("enter", "open_browser", "浏览器"),
+        ("enter", "comments", "评论"),
         ("o", "open_browser", "浏览器打开"),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
@@ -330,6 +330,10 @@ class ReaderScreen(PageMixin, Screen):
             self.app.open_url(f"https://www.zhihu.com/question/{self.qid}/answer/{self.answers[index].aid}")
         else:
             self.app.open_url(f"https://www.zhihu.com/question/{self.qid}")
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        """回车（ListView 的 select）＝ 进入这条回答的评论。"""
+        self.action_comments()
 
     def action_comments(self) -> None:
         view = self.query_one("#answers", ListView)

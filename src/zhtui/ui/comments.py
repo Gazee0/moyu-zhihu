@@ -35,8 +35,7 @@ REPLY_MAX_LINES = 2
 class CommentsScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "返回"),
-        Binding("enter", "toggle", "展开/收起", priority=True),
-        Binding("space", "toggle", "展开", priority=True, show=False),
+        Binding("space", "toggle", "展开/收起", priority=True),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("t", "toggle_order", "切换排序"),
@@ -221,7 +220,7 @@ class CommentsScreen(PageMixin, Screen):
         count = self.total or len(self.comments)
         mode = "最新" if self.order_by == "ts" else "默认"
         tail = "  还有更多" if self.cursor else ""
-        self.set_status(f"{count} 条评论  排序：{mode}{tail}")
+        self.set_status(f"{count} 条评论  评论排序：{mode}{tail}")
 
     def action_open_browser(self) -> None:
         """o：在浏览器里打开这条内容。"""

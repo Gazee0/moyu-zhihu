@@ -200,3 +200,45 @@ def test_article_status_shows_zero_counts(monkeypatch: pytest.MonkeyPatch) -> No
             assert "▲0" in status and "收藏0" in status and "评论0" in status, status
 
     asyncio.run(go())
+
+
+def test_article_enter_opens_comments(monkeypatch: pytest.MonkeyPatch) -> None:
+    """文章页回车 = 进入文章评论。"""
+    from zhtui.api.models import Article
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.article import ArticleScreen
+    from zhtui.ui.comments import CommentsScreen
+
+    raw = {
+        "id": "p1",
+        "title": "文章",
+        "content": "<p>正文</p>",
+        "author": {"name": "作者"},
+        "created": 1764172800,
+    }
+    monkeypatch.setattr("zhtui.app.Client", FakeClient)
+    monkeypatch.setattr("zhtui.ui.article.fetch_article", lambda client, aid: Article.from_raw(raw))
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: ([], None, 0),
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(90, 26)) as pilot:
+            app.push_screen(ArticleScreen("p1", "文章"))
+            for _ in range(120):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if "正文" in app.screen.query_one("#article-content").content.plain:
+                    break
+            await pilot.press("enter")
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if isinstance(app.screen, CommentsScreen):
+                    break
+            assert isinstance(app.screen, CommentsScreen), type(app.screen).__name__
+            assert app.screen.kind == "article"
+
+    asyncio.run(go())

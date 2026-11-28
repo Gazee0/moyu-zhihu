@@ -100,12 +100,12 @@ def test_comments_keep_api_order(monkeypatch: pytest.MonkeyPatch) -> None:
     run_comments(monkeypatch, check, comments=mixed)
 
 
-def test_enter_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_space_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -> None:
     async def check(app, pilot):
         view = app.screen.query_one("#comments")
         view.index = 0
         await pilot.pause()
-        await pilot.press("enter")
+        await pilot.press("space")
         for _ in range(60):
             await pilot.pause()
             await asyncio.sleep(0.02)
@@ -134,7 +134,7 @@ def test_comment_without_replies_hint(monkeypatch: pytest.MonkeyPatch) -> None:
         view = app.screen.query_one("#comments")
         view.index = 1
         await pilot.pause()
-        await pilot.press("enter")
+        await pilot.press("space")
         for _ in range(40):
             await pilot.pause()
             await asyncio.sleep(0.02)
@@ -356,3 +356,36 @@ def test_o_opens_browser_from_comments(monkeypatch: pytest.MonkeyPatch) -> None:
             assert opened[-1] == "https://zhuanlan.zhihu.com/p/p9", opened
 
     asyncio.run(go())
+
+
+def test_enter_does_not_toggle_comment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """评论页回车不再展开/收起（只有 space 管这个）。"""
+    async def check(app, pilot):
+        view = app.screen.query_one("#comments")
+        view.index = 0
+        await pilot.pause()
+        await pilot.press("enter")
+        for _ in range(30):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+        text = view.children[0].query_one("Label").content.plain
+        assert "回复内容" not in text, text
+
+    run_comments(monkeypatch, check)
+
+
+def test_space_still_toggles_comment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """space 仍然展开/收起。"""
+    async def check(app, pilot):
+        view = app.screen.query_one("#comments")
+        view.index = 0
+        await pilot.pause()
+        await pilot.press("space")
+        for _ in range(60):
+            await pilot.pause()
+            await asyncio.sleep(0.02)
+            if "回复内容" in view.children[0].query_one("Label").content.plain:
+                break
+        assert "回复内容" in view.children[0].query_one("Label").content.plain
+
+    run_comments(monkeypatch, check)
