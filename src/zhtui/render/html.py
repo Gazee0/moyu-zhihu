@@ -39,6 +39,14 @@ SKIP = {"script", "style", "noscript"}
 LINK_TEXT_MAX = 30
 
 
+# 付费内容（盐选）的收尾提示原本是写给手机 App 的，桌面端用浏览器看，文案跟着改
+PAYWALL_REWRITES = (
+    ("使用 App 查看完整内容", "使用浏览器查看完整内容"),
+    ("仅支持在 App 中查看", "仅支持在浏览器中查看"),
+    ("App 内查看", "浏览器内查看"),
+)
+
+
 def _looks_like_url(text: str) -> bool:
     low = text.lstrip("\u200b\ufeff\u200e\u200f").lower()
     return low.startswith(("http://", "https://", "www."))
@@ -327,6 +335,9 @@ class _Renderer(HTMLParser):
             return
         if not self.pre_depth:
             data = re.sub(r"\s+", " ", data)
+            for old_text, new_text in PAYWALL_REWRITES:
+                if old_text in data:
+                    data = data.replace(old_text, new_text)
             if not self.text.plain or self.text.plain.endswith("\n"):
                 data = data.lstrip()
         self._write(data)

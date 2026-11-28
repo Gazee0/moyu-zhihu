@@ -163,3 +163,23 @@ def test_link_has_no_underline_and_does_not_leak() -> None:
     # 链接之后的文字不能被带上链接样式
     tail = art.plain.index("后面的正文")
     assert all(span.end <= tail for span in art.spans if span.style and span.style.link)
+
+
+def test_paywall_hint_says_browser_instead_of_app() -> None:
+    """盐选付费内容的收尾提示原本是给手机 App 的，桌面端要改成浏览器。"""
+    html = (
+        "<p>正文</p>"
+        "<div><b>使用 App 查看完整内容</b>"
+        "<p>目前，该付费内容的完整版仅支持在 App 中查看</p>"
+        '<a href="https://oia.zhihu.com/answer/1952238672/" class="internal">🔗App 内查看</a></div>'
+    )
+    text = h.render(html).plain
+    assert "使用浏览器查看完整内容" in text
+    assert "仅支持在浏览器中查看" in text
+    assert "🔗浏览器内查看" in text
+    assert "App" not in text
+
+
+def test_ordinary_app_mentions_are_untouched() -> None:
+    text = h.render("<p>我平时用知乎 App 看东西，网页版也能凑合。</p>").plain
+    assert "知乎 App 看东西" in text
