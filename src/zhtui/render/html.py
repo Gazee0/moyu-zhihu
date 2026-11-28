@@ -17,8 +17,9 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, unquote, urlparse
 
+from rich.cells import cell_len
 from rich.style import Style
-from rich.text import Text
+from rich.text import Span, Text
 
 BLOCK = {"p", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "figure", "ul", "ol", "table", "pre"}
 HEADING = {"h1", "h2", "h3", "h4", "h5", "h6"}
@@ -33,6 +34,31 @@ INLINE = {
     "code": Style(bold=True),
 }
 SKIP = {"script", "style", "noscript"}
+
+# 锚文本本身就是 URL 时，超过这个显示宽度才截断，否则原样保留
+LINK_TEXT_MAX = 30
+
+
+def _looks_like_url(text: str) -> bool:
+    low = text.lstrip("\u200b\ufeff\u200e\u200f").lower()
+    return low.startswith(("http://", "https://", "www."))
+
+
+def shorten_url_text(url: str, limit: int = LINK_TEXT_MAX) -> str:
+    """长 URL 缩短成「域名 + 首段路径」。
+
+    https://xg.zhihu.com/plugin/6660…?BIZ=ECOMMERCE  →  https://xg.zhihu.com/plugin…
+    """
+    parsed = urlparse(url)
+    if not parsed.netloc:
+        return f"{url[: limit - 1]}…"
+    head = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme else parsed.netloc
+    segments = [part for part in parsed.path.split("/") if part]
+    if segments:
+        head += "/" + segments[0]
+    if cell_len(head) > limit:
+        head = head[: limit - 1]
+    return f"{head}…"
 
 
 def real_url(href: str) -> str:
@@ -97,6 +123,7 @@ class _Renderer(HTMLParser):
         self.pre_depth = 0
         self.math_stack: list[bool] = []
         self.video_stack: list[bool] = []
+        self.link_stack: list[tuple[int, str]] = []   # (锚文本起点, href)
         self.show_images = show_images
         self.emphasize = emphasize
         self.image_index = 0
@@ -165,6 +192,7 @@ class _Renderer(HTMLParser):
 
         if tag == "a":
             self.video_stack.append(False)
+            self.link_stack.append((len(self.text), real_url(a.get("href") or "")))
             if self.skip_depth:
                 return
             if a.get("href"):
@@ -242,6 +270,9 @@ class _Renderer(HTMLParser):
                 self.skip_depth = max(0, self.skip_depth - 1)
             return
         if tag == "a":
+            if self.link_stack:
+                start, url = self.link_stack.pop()
+                self._shorten_anchor(start, url)
             if self.video_stack and self.video_stack.pop():
                 self.skip_depth = max(0, self.skip_depth - 1)
                 return
@@ -266,6 +297,28 @@ class _Renderer(HTMLParser):
             self._newline(2)
         elif tag in INLINE:
             self._pop(tag)
+
+    def _shorten_anchor(self, start: int, url: str) -> None:
+        """锚文本是 URL 且太长时，把这段文字换成「域名 + 首段路径」，链接不变。
+
+        知乎的链接卡片会把 URL 拆成多个 span（https://、xg.zhihu.com/plugin/634、
+        5f7f…?BIZ=…），所以只能在 </a> 时按整段判断。
+        """
+        plain = self.text.plain
+        if start >= len(plain):
+            return
+        raw = plain[start:].strip()
+        body = raw.lstrip("\u200b\ufeff\u200e\u200f")
+        if not body or not _looks_like_url(body) or cell_len(body) <= LINK_TEXT_MAX:
+            return
+        short = shorten_url_text(body)
+        kept = [span for span in self.text.spans if span.end <= start]
+        text = Text(plain[:start] + short)
+        text.spans.extend(kept)
+        text.spans.append(
+            Span(start, start + len(short), link_style(url) if url else Style(dim=True))
+        )
+        self.text = text
 
     def handle_data(self, data):
         if self.skip_depth:

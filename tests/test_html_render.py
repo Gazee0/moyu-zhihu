@@ -100,3 +100,39 @@ def test_real_url_fixes_relative_path() -> None:
 def test_real_url_keeps_absolute() -> None:
     assert h.real_url("https://example.com/x") == "https://example.com/x"
     assert h.real_url("") == ""
+
+
+# ---- 链接文本太长时缩短 ----
+
+
+def _link_of(rendered):
+    return [str(span.style.link) for span in rendered.spans if span.style and span.style.link]
+
+
+def test_long_url_text_is_shortened() -> None:
+    src = (
+        '<p><a href="https://xg.zhihu.com/plugin/6660512696698bbec162e7990f655c26?BIZ=ECOMMERCE">'
+        "https://xg.zhihu.com/plugin/6660512696698bbec162e7990f655c26?BIZ=ECOMMERCE</a></p>"
+    )
+    rendered = h.render(src)
+    assert rendered.plain == "https://xg.zhihu.com/plugin…"
+    # 链接本身还是完整地址
+    assert _link_of(rendered) == [
+        "https://xg.zhihu.com/plugin/6660512696698bbec162e7990f655c26?BIZ=ECOMMERCE"
+    ]
+
+
+def test_short_url_text_is_kept() -> None:
+    rendered = h.render('<p><a href="https://copyblogger.com/">https://copyblogger.com</a></p>')
+    assert rendered.plain == "https://copyblogger.com"
+
+
+def test_human_readable_link_text_is_kept() -> None:
+    rendered = h.render('<p><a href="https://www.zhihu.com/question/1">京东优惠链接</a></p>')
+    assert rendered.plain == "京东优惠链接"
+
+
+def test_shorten_url_text_keeps_first_path_segment() -> None:
+    assert h.shorten_url_text("https://github.com/forthespada/CS-Books") == (
+        "https://github.com/forthespada…"
+    )
