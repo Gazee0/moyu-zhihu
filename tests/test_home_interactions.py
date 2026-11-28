@@ -106,3 +106,45 @@ def test_index_numbers_are_right_aligned(monkeypatch: pytest.MonkeyPatch) -> Non
             assert labels[9].startswith("10 "), labels[9]
 
     asyncio.run(go())
+
+
+def test_feed_index_is_left_aligned(monkeypatch: pytest.MonkeyPatch) -> None:
+    """推荐列表的序号左对齐（两位数不补前导空格）。"""
+    from zhtui.app import ZhtuiApp
+
+    items = [
+        FeedItem.from_raw(
+            {
+                "target": {
+                    "type": "answer",
+                    "id": i,
+                    "excerpt": "摘要",
+                    "content": "<p>正文</p>",
+                    "author": {"name": f"作者{i}"},
+                    "question": {"id": i, "title": f"问题{i}"},
+                }
+            }
+        )
+        for i in range(1, 13)
+    ]
+    monkeypatch.setattr("zhtui.app.Client", FakeClient)
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: (items, None)
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 60)) as pilot:
+            view = app.screen.query_one("#list-feed")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(view.children) >= 12:
+                    break
+            await pilot.pause()
+            labels = [child.query_one("Label").content.plain.splitlines()[0] for child in view.children]
+            assert labels[0].startswith("1 "), labels[0]
+            assert labels[11].startswith("12 "), labels[11]
+
+    asyncio.run(go())
