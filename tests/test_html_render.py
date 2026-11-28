@@ -176,7 +176,7 @@ def test_paywall_hint_says_browser_instead_of_app() -> None:
     text = h.render(html).plain
     assert "使用浏览器查看完整内容" in text
     assert "仅支持在浏览器中查看" in text
-    assert "🔗浏览器内查看" in text
+    assert "浏览器内查看" in text
     assert "App" not in text
 
 
@@ -196,3 +196,20 @@ def test_oia_answer_link_points_to_web_answer() -> None:
 def test_appview_links_point_to_normal_pages() -> None:
     assert h.real_url("https://www.zhihu.com/appview/answer/1") == "https://www.zhihu.com/answer/1"
     assert h.real_url("https://www.zhihu.com/appview/p/2/") == "https://zhuanlan.zhihu.com/p/2"
+
+
+def test_emoji_are_stripped_from_body() -> None:
+    """emoji 在终端里宽度不可靠（会压住后面的字），正文里统一去掉。"""
+    text = h.render("<p>✅ 好❌ 坏 🇧🇷 😱 ❤️ 文本</p>").plain
+    for ch in ("✅", "❌", "🇧🇷", "😱", "❤"):
+        assert ch not in text
+    assert "好" in text and "坏" in text and "文本" in text
+
+
+def test_emoji_in_links_and_bold_are_stripped() -> None:
+    """链接文字、加粗里的 emoji 同样去掉，不能影响链接本身。"""
+    text = h.render('<p><b>😱加粗</b> <a href="https://example.com">🔗链接</a></p>')
+    plain = text.plain
+    assert "🔗" not in plain and "😱" not in plain
+    assert "加粗" in plain and "链接" in plain
+    assert any(span.style and span.style.link for span in text.spans), "链接不能丢"

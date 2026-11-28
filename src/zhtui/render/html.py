@@ -40,6 +40,25 @@ PAYWALL_REWRITES = (
 )
 
 
+# 终端渲染 emoji 的宽度经常和 Rich 的计算不一致（宽了会压住后面的字），
+# 正文里一律去掉：emoji 区、杂项符号、装饰符号、变体选择符、ZWJ、键帽。
+_EMOJI_RANGES = (
+    (0x1F000, 0x1FAFF),
+    (0x2600, 0x27BF),
+    (0x2B00, 0x2BFF),
+    (0xFE00, 0xFE0F),
+    (0x200D, 0x200D),
+    (0x20E3, 0x20E3),
+)
+
+
+def strip_emoji(text: str) -> str:
+    """去掉宽度不可靠的 emoji / 变体选择符，避免和后面的文字重叠。"""
+    return "".join(
+        ch for ch in text if not any(lo <= ord(ch) <= hi for lo, hi in _EMOJI_RANGES)
+    )
+
+
 def _looks_like_url(text: str) -> bool:
     low = text.lstrip("\u200b\ufeff\u200e\u200f").lower()
     return low.startswith(("http://", "https://", "www."))
@@ -163,6 +182,7 @@ class _Renderer(HTMLParser):
                 self.text.append("▎ ", style="dim")
 
     def _write(self, data: str, style: Style | None = None) -> None:
+        data = strip_emoji(data)
         if not data:
             return
         self.text.append(data, style=style if style is not None else self._style())
