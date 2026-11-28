@@ -27,10 +27,10 @@ PAGE_SIZE = 10
 
 class ReaderScreen(PageMixin, Screen):
     BINDINGS = [
-        ("escape,b", "app.pop_screen", "返回"),
+        ("escape", "app.pop_screen", "返回"),
         ("space", "toggle", "展开/收起"),
         ("enter", "open_browser", "浏览器"),
-        ("o", "open_browser", "打开"),
+        ("o", "open_browser", "浏览器打开"),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("c", "comments", "评论"),

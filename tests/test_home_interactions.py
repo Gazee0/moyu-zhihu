@@ -1,0 +1,108 @@
+"""首页交互：o 用浏览器打开、点标签切换、序号右对齐。"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from zhtui.api.models import FeedItem, HotItem
+from zhtui.config import Config
+from zhtui.session import Session
+
+FEED = [
+    FeedItem.from_raw(
+        {
+            "target": {
+                "type": "answer",
+                "id": i,
+                "excerpt": "摘要",
+                "content": "<p>正文</p>",
+                "author": {"name": f"作者{i}"},
+                "question": {"id": i, "title": f"推荐问题{i}"},
+            }
+        }
+    )
+    for i in range(1, 4)
+]
+HOT = [HotItem(qid=str(i), title=f"热榜问题{i}", heat=f"{i} 万热度") for i in range(1, 16)]
+
+
+class FakeClient:
+    cookies = {"z_c0": "1"}
+
+    def __init__(self, cookies=None, **_kwargs) -> None:
+        self.cookies = dict(cookies or {})
+
+    def fill_missing_cookies(self) -> None:
+        pass
+
+    def get(self, *_args, **_kwargs):
+        return {}
+
+    def close(self) -> None:
+        pass
+
+
+def make_app(monkeypatch: pytest.MonkeyPatch):
+    from zhtui.app import ZhtuiApp
+
+    monkeypatch.setattr("zhtui.app.Client", FakeClient)
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: HOT)
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: (FEED, None)
+    )
+    return ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+
+
+async def settle(pilot, rounds: int = 30) -> None:
+    for _ in range(rounds):
+        await pilot.pause()
+        await asyncio.sleep(0.02)
+
+
+def test_o_opens_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        opened: list[str] = []
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            app.open_url = opened.append  # type: ignore[method-assign]
+            await pilot.press("o")
+            await settle(pilot, 5)
+            assert opened, "o 应该用浏览器打开当前条目"
+            assert "zhihu.com/question/1" in opened[0]
+
+    asyncio.run(go())
+
+
+def test_click_tab_switches_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            screen = app.screen
+            assert screen.mode == "feed"
+            # 点「2 热榜」的位置（「 1 推荐 」占 8 格，再接 3 格空隙）
+            await pilot.click("#tabs", offset=(12, 0))
+            await settle(pilot, 40)
+            assert app.screen.mode == "hot", "点标签应该切到热榜"
+
+    asyncio.run(go())
+
+
+def test_index_numbers_are_right_aligned(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        async with app.run_test(size=(100, 40)) as pilot:
+            await settle(pilot)
+            await pilot.press("2")
+            await settle(pilot, 60)
+            view = app.screen.query_one("#list-hot")
+            labels = [child.query_one("Label").content.plain.splitlines()[0] for child in view.children]
+            assert len(labels) >= 10, labels
+            # 9 和 10 的行首应该对齐（都是两位宽度）
+            assert labels[8].startswith(" 9 "), labels[8]
+            assert labels[9].startswith("10 "), labels[9]
+
+    asyncio.run(go())

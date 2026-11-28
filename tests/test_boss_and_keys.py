@@ -124,14 +124,14 @@ def test_boss_key_toggles_screen_and_title(monkeypatch: pytest.MonkeyPatch) -> N
             before_index = view.index
             title = app.title
 
-            await pilot.press("m")
+            await pilot.press("b")
             await settle(pilot, 10)
             assert isinstance(app.screen, BossScreen), "按 m 应该切到掩护页"
             assert app.title == "Windows PowerShell", "终端标题也要换掉"
             log = app.screen.query_one("#boss-log").content.plain
             assert "make -j8" in log and "Building CXX object" in log, log[:80]
 
-            await pilot.press("m")
+            await pilot.press("b")
             await settle(pilot, 10)
             assert not isinstance(app.screen, BossScreen)
             assert app.title == title, "退出掩护页要恢复标题"
@@ -149,7 +149,7 @@ def test_boss_key_works_in_comments(monkeypatch: pytest.MonkeyPatch) -> None:
         async with app.run_test(size=(100, 30)) as pilot:
             app.push_screen(CommentsScreen("a1", "问题", "答主", "摘要"))
             await settle(pilot)
-            await pilot.press("m")
+            await pilot.press("b")
             await settle(pilot, 10)
             assert isinstance(app.screen, BossScreen), "评论页里 m 也要能当老板键"
 
@@ -163,11 +163,33 @@ def test_any_key_leaves_boss_screen(monkeypatch: pytest.MonkeyPatch) -> None:
         app = make_app(monkeypatch)
         async with app.run_test(size=(100, 30)) as pilot:
             await settle(pilot)
-            await pilot.press("m")
+            await pilot.press("b")
             await settle(pilot, 10)
             assert isinstance(app.screen, BossScreen)
             await pilot.press("space")
             await settle(pilot, 10)
             assert not isinstance(app.screen, BossScreen), "按任意键回到原来的界面"
+
+    asyncio.run(go())
+
+
+def test_boss_key_does_not_eat_typing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """输入框里打字时，b 只是普通字符，不触发老板键。"""
+    from textual.widgets import Input
+
+    from zhtui.ui.boss import BossScreen
+    from zhtui.ui.login import CookieModal
+
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(CookieModal())
+            await settle(pilot, 10)
+            box = app.screen.query_one("#cookie-input", Input)
+            box.focus()
+            await pilot.press("b")
+            await settle(pilot, 5)
+            assert not isinstance(app.screen, BossScreen)
+            assert box.value == "b", box.value
 
     asyncio.run(go())

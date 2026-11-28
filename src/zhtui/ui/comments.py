@@ -34,7 +34,7 @@ REPLY_MAX_LINES = 2
 
 class CommentsScreen(PageMixin, Screen):
     BINDINGS = [
-        ("escape,b", "app.pop_screen", "返回"),
+        ("escape", "app.pop_screen", "返回"),
         Binding("enter", "toggle", "展开/收起", priority=True),
         Binding("space", "toggle", "展开", priority=True, show=False),
         ("r", "reload", "刷新"),

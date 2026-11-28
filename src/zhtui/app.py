@@ -17,7 +17,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Label, Static
+from textual.widgets import Input, Label, Static
 
 from . import __version__
 from .api.client import ApiError, AuthError, Client
@@ -48,9 +48,9 @@ class HelpScreen(ModalScreen):
             ("c", "查看评论"),
             ("v", "赞同"),
             ("s", "设置"),
-            ("m", "老板键"),
+            ("b", "老板键（再按一次回来）"),
             ("r", "刷新"),
-            ("o", "用浏览器打开"),
+            ("o", "浏览器打开"),
             ("q", "退出"),
         ):
             body.append(f"  {keys:<10}", style="bold")
@@ -275,7 +275,7 @@ class ZhtuiApp(App):
         ("q", "quit", "退出"),
         ("question_mark", "help", "帮助"),
         # 老板键：任何页面都能按，priority 让它在评论页等有同名键的地方也生效
-        Binding("m", "boss", show=False, priority=True),
+        Binding("b", "boss", show=False, priority=True),
     ]
     ENABLE_COMMAND_PALETTE = False
 
@@ -409,6 +409,12 @@ class ZhtuiApp(App):
 
         if not isinstance(self.screen, SettingsScreen):
             self.push_screen(SettingsScreen())
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """焦点在输入框里时，老板键让位给文字输入。"""
+        if action == "boss" and isinstance(self.focused, Input):
+            return False
+        return True
 
     def action_boss(self) -> None:
         """老板键：切到掩护页 / 再按一次回到原来的页面。"""

@@ -119,7 +119,7 @@ class HomeScreen(PageMixin, Screen):
         ("space", "toggle", "展开/收起"),
         ("enter", "open", "打开"),
         ("s", "app.settings", "设置"),
-        Binding("o", "open_image", "图片", show=False),
+        Binding("o", "open_browser", "浏览器打开", show=False),
     ]
 
     def __init__(self) -> None:
@@ -137,6 +137,7 @@ class HomeScreen(PageMixin, Screen):
         self.busy = False
         self._preview_seq = 0
         self._image_timer = None
+        self._tab_hits: list[tuple[int, int, str]] = []
         self._mouse_ready = False
         self._last_mouse: tuple[int, int] | None = None
         self._protocol = inline.detect()
@@ -206,9 +207,18 @@ class HomeScreen(PageMixin, Screen):
         # 选中的标签只用反白底色，不加粗
         feed_style = "reverse" if self.mode == "feed" else "dim"
         hot_style = "reverse" if self.mode == "hot" else "dim"
-        tabs.append(" 1 推荐 ", style=feed_style)
-        tabs.append("   ")
-        tabs.append(" 2 热榜 ", style=hot_style)
+        self._tab_hits = []
+        for label, mode, style in (
+            (" 1 推荐 ", "feed", feed_style),
+            ("   ", "", None),
+            (" 2 热榜 ", "hot", hot_style),
+        ):
+            if not mode:
+                tabs.append(label)
+                continue
+            start = cell_len(tabs.plain)
+            tabs.append(label, style=style)
+            self._tab_hits.append((start, cell_len(tabs.plain), mode))
         self.query_one("#tabs", Static).update(tabs)
 
 
@@ -373,6 +383,10 @@ class HomeScreen(PageMixin, Screen):
     def refresh_status_after_feed(self) -> None:
         self.set_status(f"推荐 {len(self.feed_rows)} 条  更新于 {fmt_clock()}")
 
+    def _index_digits(self, mode: str) -> int:
+        rows = self.hot_rows if mode == "hot" else self.feed_rows
+        return max(1, len(str(max(1, len(rows)))))
+
     def list_width(self, mode: str) -> int:
         """列表可用宽度；视图刚切显示时 size 可能还是 0，用屏宽兜底。"""
         lv = self.view(mode)
@@ -405,19 +419,20 @@ class HomeScreen(PageMixin, Screen):
         # 否则选中竖线只覆盖到第一行，看起来"漏了一行"
         self.set_timer(0.01, lambda: lv.refresh(layout=True))
 
-    def _row_text(self, mode: str, index: int, row: Row, width: int) -> Text:
+    def _row_text(self, mode: str, index: int, row: Row, width: int, digits: int | None = None) -> Text:
         """推荐用卡片（标题 + 作者 + 摘要/正文），热榜用三行紧凑样式。"""
+        digits = digits or self._index_digits(mode)
         if mode == "feed":
-            return self._card_text(index, row, width)
-        return self._hot_text(index, row, width)
+            return self._card_text(index, row, width, digits)
+        return self._hot_text(index, row, width, digits)
 
-    def _card_text(self, index: int, row: Row, width: int) -> Text:
+    def _card_text(self, index: int, row: Row, width: int, digits: int = 2) -> Text:
         """网页版那种卡片：标题、作者、摘要；展开后直接显示全文。"""
         expanded = row.key in self.feed_expanded and bool(row.content_html)
         # 行首是序号，紧跟内容；展开态不靠三角区分：收起两行摘要，展开全文
         # 文章在标题前加个 [文章] 标记，和回答区分开
         tag = "[文章] " if row.kind == "article" else ""
-        prefix = f"{index} {tag}"
+        prefix = f"{index:>{digits}} " + tag
         indent = " " * cell_len(prefix)
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
@@ -425,7 +440,7 @@ class HomeScreen(PageMixin, Screen):
         heading = palette.title(self.app)
         name, muted = palette.name(self.app), palette.body(self.app)
         text = Text()
-        text.append(f"{index} ", style=muted)
+        text.append(f"{index:>{digits}} ", style=muted)
         if tag:
             text.append(tag, style=palette.name(self.app))
         text.append(first, style=f"bold {heading}")
@@ -464,9 +479,9 @@ class HomeScreen(PageMixin, Screen):
         # 条目之间的空行交给 CSS 的 margin，选中竖线只包住内容
         return text
 
-    def _hot_text(self, index: int, row: Row, width: int) -> Text:
+    def _hot_text(self, index: int, row: Row, width: int, digits: int = 2) -> Text:
         """序号 + 标题（最多两行）+ 一行元信息。"""
-        prefix = f"{index} "
+        prefix = f"{index:>{digits}} "
         indent = " " * cell_len(prefix)
         inner = width - cell_len(prefix)
         first, second = split_two_lines(row.title, inner)
@@ -649,8 +664,30 @@ class HomeScreen(PageMixin, Screen):
             view.index = index
 
     def on_click(self, event: events.Click) -> None:
+        if self._click_tab(event):
+            return
         if self._over_image(event.widget):
             self.action_open_image()
+
+    def _click_tab(self, event: events.Click) -> bool:
+        """点「1 推荐 / 2 热榜」切标签。"""
+        tabs = self.query_one("#tabs", Static)
+        region = tabs.region
+        if not tabs.display or not region:
+            return False
+        if not (region.x <= event.screen_x < region.right):
+            return False
+        if not (region.y <= event.screen_y < region.bottom):
+            return False
+        offset = event.screen_x - region.x
+        for start, end, mode in self._tab_hits:
+            if start <= offset < end:
+                if mode == "feed":
+                    self.action_tab_feed()
+                else:
+                    self.action_tab_hot()
+                return True
+        return False
 
     def _over_image(self, widget) -> bool:
         try:
@@ -803,6 +840,18 @@ class HomeScreen(PageMixin, Screen):
         view = self.view(mode)
         view.focus()
         view.refresh(layout=True)
+
+    def action_open_browser(self) -> None:
+        """o：用浏览器打开当前条目。"""
+        lv = self.view()
+        index = lv.index or 0
+        if not (0 <= index < len(self.rows)):
+            return
+        url = self.rows[index].url or ""
+        if url and not url.startswith(("http://", "https://")):
+            url = "https://" + url
+        if url:
+            self.app.open_url(url)
 
     def action_open_image(self) -> None:
         """打开原图：优先本地缓存（不重新下载，离线也能看）。"""
