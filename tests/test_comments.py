@@ -145,9 +145,9 @@ def test_comment_without_replies_hint(monkeypatch: pytest.MonkeyPatch) -> None:
             await pilot.pause()
             await asyncio.sleep(0.02)
             status = app.screen.query_one("#statusbar").content.plain
-            if "没有回复" in status:
+            if "没有更多内容" in status:
                 break
-        assert "没有回复" in app.screen.query_one("#statusbar").content.plain
+        assert "没有更多内容" in app.screen.query_one("#statusbar").content.plain
 
     run_comments(monkeypatch, check)
 
@@ -530,5 +530,84 @@ def test_status_plus_sign_until_roots_loaded(monkeypatch: pytest.MonkeyPatch) ->
             status = app.screen.query_one("#statusbar").content.plain
             assert status.startswith("1/3+ 条评论"), status
             assert "共 31 条" in status, status
+
+    asyncio.run(go())
+
+
+def test_space_expands_comment_without_replies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """没有子回复、但正文本身被截断时，space 也要展开全文。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    long_body = "<p>" + ("这是很长的一段评论内容，" * 40) + "结尾标记XYZ</p>"
+    roots = [
+        Comment(cid="c1", author="甲", content_html=long_body, votes=3, child_count=0),
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: (roots, None, 1),
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(80, 30)) as pilot:
+            app.push_screen(CommentsScreen("a1", "问题", "答主", "摘要"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#comments").children:
+                    break
+            await pilot.pause()
+            view = app.screen.query_one("#comments")
+            label = view.children[0].query_one("Label")
+            assert "结尾标记XYZ" not in label.content.plain, "收起时应该截断"
+            await pilot.press("space")
+            for _ in range(40):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if "结尾标记XYZ" in label.content.plain:
+                    break
+            assert "结尾标记XYZ" in label.content.plain, "展开后要显示完整正文"
+
+    asyncio.run(go())
+
+
+def test_expanded_replies_show_full_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """展开回复后，子回复的正文也要完整显示，不再截成 2 行。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    roots = [Comment(cid="c1", author="甲", content_html="<p>评论</p>", votes=3, child_count=1)]
+    long_reply = "<p>" + ("这是一条很长的回复内容，" * 40) + "回复结尾XYZ</p>"
+    replies = [Comment(cid="r1", author="乙", content_html=long_reply, votes=1)]
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: (roots, None, 2),
+    )
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_child_comments",
+        lambda client, cid, limit=20, cursor=None: (replies, None, 1),
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(80, 40)) as pilot:
+            app.push_screen(CommentsScreen("a1", "问题", "答主", "摘要"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.query_one("#comments").children:
+                    break
+            await pilot.pause()
+            view = app.screen.query_one("#comments")
+            await pilot.press("space")
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                text = view.children[0].query_one("Label").content.plain
+                if "回复结尾XYZ" in text:
+                    break
+            text = view.children[0].query_one("Label").content.plain
+            assert "回复结尾XYZ" in text, "展开的回复应显示完整正文"
 
     asyncio.run(go())

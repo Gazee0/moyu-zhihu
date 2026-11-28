@@ -193,14 +193,18 @@ class CommentsScreen(PageMixin, Screen):
             meta.append(f"{comment.child_count} 条回复")
         if meta:
             text.append("  " + "  ".join(meta), style=muted)
-        if comment.child_count > 0:
-            expanded = comment.cid in self.expanded
+
+        expanded = comment.cid in self.expanded
+        body = html_render.render(comment.content_html, emphasize=False)
+        clipped = clip_display_lines(body, CONTENT_MAX_LINES, width)
+        # 有子回复、或正文本身被截断了，都算「可展开」
+        can_expand = comment.child_count > 0 or len(clipped.plain) < len(body.plain)
+        if can_expand:
             text.append("  " + ("▾" if expanded else "▸"), style=muted)
         text.append("\n")
 
-        body = html_render.render(comment.content_html, emphasize=False)
         start = len(text)
-        text.append_text(clip_display_lines(body, CONTENT_MAX_LINES, width))
+        text.append_text(body if expanded else clipped)
         # 正文不抢眼：只有用户名是高亮的
         text.stylize(muted, start, len(text))
 
@@ -223,9 +227,7 @@ class CommentsScreen(PageMixin, Screen):
                 text.append("\n      ", style="")
                 reply_body = html_render.render(reply.content_html, emphasize=False)
                 start = len(text)
-                text.append_text(
-                    clip_display_lines(reply_body, REPLY_MAX_LINES, max(10, width - 8))
-                )
+                text.append_text(reply_body)
                 text.stylize(muted, start, len(text))
             remaining = comment.child_count - len(replies)
             if remaining > 0:
@@ -306,22 +308,32 @@ class CommentsScreen(PageMixin, Screen):
     # ---- 交互 ----
 
     def action_toggle(self) -> None:
+        """space：展开这一条的全部内容（全文 + 所有回复），再按一次收起。"""
         view = self.query_one("#comments", ListView)
         index = view.index
         if index is None or not (0 <= index < len(self.comments)):
             return
         comment = self.comments[index]
-        if comment.cid in self.replies:
-            if comment.cid in self.expanded:
-                self.expanded.discard(comment.cid)
-            else:
-                self.expanded.add(comment.cid)
+
+        if comment.cid in self.expanded:
+            self.expanded.discard(comment.cid)
             self.update_comment_row(index)
-        elif comment.child_count > 0:
+            return
+
+        # 正文本身没被截断、也没有回复：没什么可展开的
+        body = html_render.render(comment.content_html, emphasize=False)
+        clipped = clip_display_lines(body, CONTENT_MAX_LINES, max(20, self.size.width - 7))
+        truncated = len(clipped.plain) < len(body.plain)
+        if not truncated and comment.child_count <= 0:
+            self.set_status("这条评论没有更多内容")
+            return
+
+        self.expanded.add(comment.cid)
+        if comment.cid in self.replies or comment.child_count <= 0:
+            self.update_comment_row(index)
+        else:
             self.set_status("加载中…")
             self.load_replies(comment.cid, index)
-        else:
-            self.set_status("这条评论没有回复")
 
     def action_reload(self) -> None:
         self.comments.clear()
