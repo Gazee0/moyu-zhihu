@@ -219,7 +219,7 @@ class CommentsScreen(PageMixin, Screen):
                 if target and target != reply.author and reply.reply_to_id != comment.cid:
                     text.append(f" ▶ {target}", style=muted)
                 if reply.votes:
-                    text.append(f"  {LIKE_ICON} {reply.votes}", style=muted)
+                    text.append(f" {LIKE_ICON}{reply.votes}", style=muted)
                 text.append("\n      ", style="")
                 reply_body = html_render.render(reply.content_html, emphasize=False)
                 start = len(text)
@@ -237,8 +237,7 @@ class CommentsScreen(PageMixin, Screen):
         # total 是接口给的全部评论数（根评论 + 回复），比已加载的根评论多
         count = self.total or len(self.comments)
         mode = "最新" if self.order_by == "ts" else "默认"
-        tail = "  还有更多" if self.cursor else ""
-        self.set_status(f"{count} 条评论  评论排序：{mode}{tail}")
+        self.set_status(f"{count} 条评论  评论排序：{mode}")
 
     def action_open_browser(self) -> None:
         """o：在浏览器里打开这条内容。"""
@@ -344,12 +343,20 @@ class CommentsScreen(PageMixin, Screen):
         self.post(self.append_more, batch, next_cursor)
 
     def append_more(self, batch: list[Comment], cursor: str | None) -> None:
+        """加载更多时只往后追加，不清空已有列表（清空会闪一下白屏）。"""
         self.busy = False
         self.cursor = cursor
         known = {c.cid for c in self.comments}
-        self.comments.extend([c for c in batch if c.cid not in known])
-        self.fill()
+        fresh = [c for c in batch if c.cid not in known]
+        if fresh:
+            self.comments.extend(fresh)
+            view = self.query_one("#comments", ListView)
+            width = max(20, self.size.width - 7)
+            for comment in fresh:
+                view.append(ListItem(Label(self._comment_text(comment, width))))
         if not batch:
             self.set_status("没有更多评论了")
+            return
+        self.update_status()
 
     # ---- worker 线程回主线程 ----

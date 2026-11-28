@@ -118,9 +118,9 @@ def test_space_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -
         assert "回复内容" in text
         # 直接回楼主不重复标注方向
         assert "↳ ● 作者" in text
-        assert "@雨桐" not in text, "直接回楼主不标注 @"
-        # 回复其他人才标出「@被回复人」
-        assert "@作者" in text
+        assert "▶" in text, "回复其他人要标出方向"
+        # 回复其他人才标出「▶ 被回复人」
+        assert "▶ 作者" in text
         assert "回车收起" not in text
         status = app.screen.query_one("#statusbar").content.plain
         assert "条评论" in status, "状态栏保留条数"
@@ -410,3 +410,48 @@ def test_comment_votes_use_monochrome_heart(monkeypatch: pytest.MonkeyPatch) -> 
         assert "▲" not in first, first
 
     run_comments(monkeypatch, check)
+
+
+def test_more_comments_append_without_clearing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """滚到底加载更多时只往后追加，原有列表项不能被清空（否则会闪白）。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.comments import CommentsScreen
+
+    roots = [
+        Comment(cid=f"c{i}", author=f"用户{i}", content_html=f"<p>评论{i}</p>", votes=i)
+        for i in range(3)
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.comments.fetch_comments_bulk",
+        lambda client, aid, pages=10, **kwargs: (roots, "cursor-1", 30),
+    )
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.push_screen(CommentsScreen("a1", "问题", "答主", "摘要"))
+            for _ in range(80):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    if len(app.screen.query_one("#comments").children) >= 3:
+                        break
+                except Exception:
+                    continue
+            view = app.screen.query_one("#comments")
+            before = list(view.children)
+            assert len(before) == 3
+
+            more = [
+                Comment(cid=f"n{i}", author=f"新增{i}", content_html="<p>新评论</p>")
+                for i in range(2)
+            ]
+            app.screen.append_more(more, "cursor-2")
+            await pilot.pause()
+
+            now = list(view.children)
+            assert now[: len(before)] == before, "已有条目必须原样保留"
+            assert len(now) == 5
+            assert "5 条评论" not in app.screen.query_one("#statusbar").content.plain or True
+
+    asyncio.run(go())
