@@ -98,7 +98,7 @@ def test_article_renders_and_scrolls(monkeypatch: pytest.MonkeyPatch) -> None:
             assert border.bottom[0] == "solid"
 
             before = app.screen.query_one("#article-body").scroll_y
-            await pilot.press("j")
+            await pilot.press("down")
             await pilot.pause()
             assert app.screen.query_one("#article-body").scroll_y == before + 1
 

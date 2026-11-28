@@ -21,8 +21,6 @@ class SettingsScreen(Screen):
         ("escape", "app.pop_screen", "返回"),
         Binding("enter", "activate", "修改", priority=True),
         Binding("space", "activate", "修改", priority=True, show=False),
-        Binding("j", "down", "下移", show=False),
-        Binding("k", "up", "上移", show=False),
     ]
 
     def compose(self) -> ComposeResult:
@@ -113,8 +111,3 @@ class SettingsScreen(Screen):
             return
         self.app.logout()
 
-    def action_down(self) -> None:
-        self.query_one("#settings", ListView).action_cursor_down()
-
-    def action_up(self) -> None:
-        self.query_one("#settings", ListView).action_cursor_up()

@@ -30,8 +30,8 @@ class ArticleScreen(Screen):
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("space", "page_down", "翻页"),
-        Binding("j", "scroll_down", "下滚", show=False),
-        Binding("k", "scroll_up", "上滚", show=False),
+        Binding("down", "scroll_down", show=False),
+        Binding("up", "scroll_up", show=False),
         Binding("g", "top", show=False),
         Binding("G", "bottom", show=False),
     ]

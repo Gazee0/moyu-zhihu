@@ -125,7 +125,7 @@ def test_moving_selection_leaves_no_trail(monkeypatch: pytest.MonkeyPatch) -> No
         view = app.screen.query_one("#list-feed")
 
         for expected in (1, 2, 3):
-            await pilot.press("j")
+            await pilot.press("down")
             await settle(pilot, 6)
             assert highlighted(view) == [expected]
             assert orphan_classes(view) == []

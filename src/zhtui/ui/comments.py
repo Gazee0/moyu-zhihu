@@ -38,9 +38,7 @@ class CommentsScreen(Screen):
         Binding("space", "toggle", "展开", priority=True, show=False),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
-        ("m", "more", "更多回复"),
-        Binding("j", "down", "下移", show=False),
-        Binding("k", "up", "上移", show=False),
+        ("n", "more", "更多回复"),
     ]
 
     def __init__(
@@ -202,7 +200,7 @@ class CommentsScreen(Screen):
                 text.stylize(muted, start, len(text))
             remaining = comment.child_count - len(replies)
             if remaining > 0:
-                more = "  m 加载" if self.reply_cursor.get(comment.cid) else ""
+                more = "  n 加载" if self.reply_cursor.get(comment.cid) else ""
                 text.append(f"\n\n    还有 {remaining} 条回复{more}", style=muted)
         # 评论之间的空行交给 CSS 的 margin，选中竖线只包住内容
         return text
@@ -344,12 +342,6 @@ class CommentsScreen(Screen):
         self.fill()
         if not batch:
             self.set_status("没有更多评论了")
-
-    def action_down(self) -> None:
-        self.query_one("#comments", ListView).action_cursor_down()
-
-    def action_up(self) -> None:
-        self.query_one("#comments", ListView).action_cursor_up()
 
     # ---- worker 线程回主线程 ----
 

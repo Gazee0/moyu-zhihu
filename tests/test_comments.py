@@ -181,7 +181,7 @@ def test_m_loads_more_replies(monkeypatch: pytest.MonkeyPatch) -> None:
         first = view.children[0].query_one("Label").content.plain
         assert "还有 1 条回复" in first
 
-        await pilot.press("m")
+        await pilot.press("n")
         for _ in range(40):
             await pilot.pause()
             await asyncio.sleep(0.02)

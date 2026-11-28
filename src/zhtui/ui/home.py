@@ -116,13 +116,9 @@ class HomeScreen(Screen):
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),   # 大写 R（开着大写锁/按住 Shift）也认
         ("space", "toggle", "展开/收起"),
-        Binding("m", "open_image", "图片", show=False),
         ("enter", "open", "打开"),
         ("s", "app.settings", "设置"),
-        Binding("m", "app.boss", "老板键", show=False),
         Binding("o", "open_image", "图片", show=False),
-        Binding("j", "down", "下移", show=False),
-        Binding("k", "up", "上移", show=False),
     ]
 
     def __init__(self) -> None:
@@ -821,12 +817,6 @@ class HomeScreen(Screen):
         url = self.rows[index].image_url
         cached = images.cache_path(url)
         self.app.open_url(cached.as_uri() if cached.exists() else url)
-
-    def action_down(self) -> None:
-        self.view().action_cursor_down()
-
-    def action_up(self) -> None:
-        self.view().action_cursor_up()
 
     # ---- worker 线程回主线程 ----
 

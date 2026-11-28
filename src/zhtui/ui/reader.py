@@ -36,8 +36,6 @@ class ReaderScreen(Screen):
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("c", "comments", "评论"),
-        Binding("j", "down", "下移", show=False),
-        Binding("k", "up", "上移", show=False),
     ]
 
     def __init__(self, qid: str, title: str = "", focus: Answer | None = None) -> None:
@@ -350,12 +348,6 @@ class ReaderScreen(Screen):
                 _excerpt(answer.content_html),
             )
         )
-
-    def action_down(self) -> None:
-        self.query_one("#answers", ListView).action_cursor_down()
-
-    def action_up(self) -> None:
-        self.query_one("#answers", ListView).action_cursor_up()
 
     # ---- worker 线程回主线程 ----
 

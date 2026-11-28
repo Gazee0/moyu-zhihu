@@ -14,6 +14,7 @@ from pathlib import Path
 from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
+from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Label, Static
@@ -44,12 +45,10 @@ class HelpScreen(ModalScreen):
         body.append("快捷键\n", style="bold")
         for keys, desc in (
             ("1 / 2", "推荐 / 热榜"),
-            ("j/k ↑↓", "上下移动"),
             ("Enter", "打开阅读"),
             ("c", "查看评论"),
             ("v", "赞同"),
-            ("n / p", "下一篇 / 上一篇回答"),
-            ("s", "设置（主题 / 图片 / 登录登出）"),
+            ("s", "设置"),
             ("m", "老板键"),
             ("r", "刷新"),
             ("o", "打开配图"),
@@ -226,6 +225,12 @@ class ZhtuiApp(App):
     }
     #article-body { height: 1fr; padding: 0 1; }
     #article-content { height: auto; width: 100%; }
+    /* 老板键的掩护页：整块都是日志，没有边框和底栏 */
+    #boss-log {
+        height: 1fr;
+        padding: 0 1;
+        color: $text-muted;
+    }
     #article-status {
         height: 1;
         padding: 0 1;
@@ -308,7 +313,12 @@ class ZhtuiApp(App):
     #dialog-hint { color: $text-muted; margin-top: 1; }
     """
 
-    BINDINGS = [("q", "quit", "退出"), ("question_mark", "help", "帮助")]
+    BINDINGS = [
+        ("q", "quit", "退出"),
+        ("question_mark", "help", "帮助"),
+        # 老板键：任何页面都能按，priority 让它在评论页等有同名键的地方也生效
+        Binding("m", "boss", show=False, priority=True),
+    ]
     ENABLE_COMMAND_PALETTE = False
 
     def __init__(
@@ -320,6 +330,7 @@ class ZhtuiApp(App):
         self.config = config or Config.load()
         self.session: Session | None = load_session() if session is _UNSET else session  # type: ignore[assignment]
         self._api: Client | None = None
+        self._title_before_boss = ""
         for theme in THEMES.values():
             self.register_theme(theme)
         self.theme = self.config.theme
@@ -442,7 +453,19 @@ class ZhtuiApp(App):
             self.push_screen(SettingsScreen())
 
     def action_boss(self) -> None:
-        self.notify_once("老板键在 B8 实现")
+        """老板键：切到掩护页 / 再按一次回到原来的页面。"""
+        from .ui.boss import BossScreen
+
+        if isinstance(self.screen, BossScreen):
+            self.pop_screen()
+            if self._title_before_boss:
+                self.title = self._title_before_boss
+                self._title_before_boss = ""
+            return
+        self._title_before_boss = self.title
+        self.push_screen(BossScreen())
+        # 连终端标题一起换掉，扫一眼也看不出来
+        self.title = "Windows PowerShell"
 
     def notify_once(self, message: str) -> None:
         """把提示写到当前屏幕的状态栏（没有就退回 toast）。"""
