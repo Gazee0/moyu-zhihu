@@ -17,7 +17,7 @@ from textual.screen import ModalScreen, Screen
 from textual.widgets import Footer, Input, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, Client
-from ..auth.browser_cookies import import_browser_cookies, parse_cookie_text
+from ..auth.browser_cookies import parse_cookie_text
 from ..auth.browser_window import capture_cookies_via_window
 from ..config import config_dir
 from ..session import Session, save_session
@@ -84,7 +84,7 @@ class CookieModal(ModalScreen[Session | None]):
 
 
 class LoginScreen(Screen):
-    """登录入口：浏览器窗口登录 / 本机浏览器读取 / Cookie 粘贴（方向键 + Enter 选择）。"""
+    """登录入口：浏览器窗口登录 / 粘贴 Cookie（方向键 + Enter 选择）。"""
 
     BINDINGS = [
         Binding("enter", "choose", "确认", priority=True),
@@ -92,9 +92,8 @@ class LoginScreen(Screen):
     ]
 
     METHODS = [
-        ("窗口登录", "打开一个专用浏览器窗口登录（最稳，不碰现有浏览器，Windows / macOS 通用）"),
-        ("浏览器读取", "从本机已登录的浏览器读取（Firefox 直接读；Chromium 系可能因加密读不到）"),
-        ("粘贴 Cookie", "支持 Cookie 头、curl 命令、JSON"),
+        ("窗口登录", "打开专用浏览器窗口登录，最稳"),
+        ("粘贴 Cookie", "从浏览器复制 Cookie 粘贴"),
     ]
 
     def __init__(self, *args, **kwargs) -> None:
@@ -116,7 +115,7 @@ class LoginScreen(Screen):
         view.index = 0
         view.focus()
         self._set_status("请选择登录方式")
-        self._set_hint("↑↓ 选择，Enter 确认")
+        self._set_hint("↑↓ 选择    Enter 确认")
 
     def _method_text(self, title: str, description: str) -> Text:
         text = Text()
@@ -130,8 +129,6 @@ class LoginScreen(Screen):
         index = self.query_one("#login-methods", ListView).index or 0
         if index == 0:
             self.action_window_login()
-        elif index == 1:
-            self.action_browser_login()
         else:
             self.action_cookie_login()
 
@@ -140,7 +137,7 @@ class LoginScreen(Screen):
     def action_window_login(self) -> None:
         self._cancel_login.clear()
         self._set_status("正在打开专用浏览器窗口…")
-        self._set_hint("在弹出的窗口里登录知乎，登录成功后自动继续　Esc 取消")
+        self._set_hint("在窗口里登录知乎，成功后自动继续　Esc 取消")
         self.run_window_login()
 
     @work(thread=True, group="browser-login", exclusive=True)
@@ -158,55 +155,24 @@ class LoginScreen(Screen):
             client.fill_missing_cookies()
             user = client.me()
         except (AuthError, ApiError) as exc:
-            self._post(self._browser_fail, f"窗口里的登录态无效：{exc}")
+            self._post(self._login_fail, f"窗口里的登录态无效：{exc}")
             return
         finally:
             client.close()
         session = save_session(client.cookies or result.cookies, user)
-        self._post(self._browser_done, session, result.browser)
+        self._post(self._login_done, session, result.browser)
 
     def _window_login_failed(self) -> None:
         self._set_status("窗口登录没有完成（取消、关闭了窗口或超时）")
-        self._set_hint("按 Enter 重试，或 ↑↓ 换一种方式")
+        self._set_hint("按 Enter 重试")
 
-    # ---- 本机浏览器读取 ----
-
-    def action_browser_login(self) -> None:
-        self._set_status("正在读取浏览器 Cookie…")
-        self._set_hint("Firefox 直接读；Chromium 系需要解密数据库（macOS 可能弹一次钥匙串授权）")
-        self.read_browser()
-
-    @work(thread=True, group="browser-login")
-    def read_browser(self) -> None:
-        report = import_browser_cookies()
-        if not report.cookies.get("z_c0"):
-            self._post(self._browser_need_login, report.summary())
-            return
-        client = Client(report.cookies)
-        try:
-            client.fill_missing_cookies()
-            user = client.me()
-        except (AuthError, ApiError) as exc:
-            self._post(self._browser_fail, f"浏览器里的登录态无效：{exc}")
-            return
-        finally:
-            client.close()
-        session = save_session(client.cookies or report.cookies, user)
-        self._post(self._browser_done, session, report.source)
-
-    def _browser_done(self, session: Session, source: str) -> None:
+    def _login_done(self, session: Session, source: str) -> None:
         self.app.notify_once(f"已从 {source} 读取登录态")
         self.app.on_logged_in(session)
 
-    def _browser_need_login(self, reason: str) -> None:
-        """没读到就帮用户把登录页打开，登录完再按一次 b。"""
-        self._set_status(f"没读到登录态：{reason}")
-        self._set_hint("按 Enter 重试；Chrome/Edge 运行中会锁住 cookie 库，换「窗口登录」更稳")
-        self.app.open_url("https://www.zhihu.com/signin")
-
-    def _browser_fail(self, message: str) -> None:
+    def _login_fail(self, message: str) -> None:
         self._set_status(message)
-        self._set_hint("按 Enter 重试，或 ↑↓ 换一种方式")
+        self._set_hint("按 Enter 重试")
 
     # ---- Cookie 粘贴 ----
 

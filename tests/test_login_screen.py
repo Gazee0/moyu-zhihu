@@ -95,7 +95,8 @@ def test_login_screen_offers_browser_and_cookie() -> None:
             for item in app.screen.query_one("#login-methods").children
         ]
         joined = "\n".join(labels)
-        assert "窗口登录" in joined and "浏览器读取" in joined and "Cookie" in joined
+        assert "窗口登录" in joined and "Cookie" in joined
+        assert "浏览器读取" not in joined, "只保留窗口登录和粘贴 Cookie"
         hint = app.screen.query_one("#login-hint").content.plain
         assert "Enter" in hint and "↑↓" in hint
 
@@ -109,7 +110,7 @@ def test_cookie_modal_rejects_missing_z_c0() -> None:
 
     async def check(app, pilot):
         await open_login(app, pilot)
-        await choose(app, pilot, 2)
+        await choose(app, pilot, 1)
         await pilot.pause()
         modal = app.screen
         assert isinstance(modal, CookieModal)
@@ -131,7 +132,7 @@ def test_cookie_modal_logs_in_with_valid_cookie() -> None:
 
     async def check(app, pilot):
         await open_login(app, pilot)
-        await choose(app, pilot, 2)
+        await choose(app, pilot, 1)
         await pilot.pause()
         modal = app.screen
         assert isinstance(modal, CookieModal)
@@ -149,34 +150,6 @@ def test_cookie_modal_logs_in_with_valid_cookie() -> None:
     run_guest(check)
 
 
-def test_browser_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
-    """列表里选「浏览器读取」，成功后进主屏。"""
-    from zhtui.auth.browser_cookies import BrowserReport
-    from zhtui.ui.home import HomeScreen
-
-    def fake_report():
-        return BrowserReport(
-            cookies={"z_c0": "abc", "_xsrf": "x"},
-            source="Chrome",
-            found=["Chrome (Default)"],
-            has_session=True,
-        )
-
-    monkeypatch.setattr("zhtui.ui.login.import_browser_cookies", fake_report)
-
-    async def check(app, pilot):
-        await open_login(app, pilot)
-        await choose(app, pilot, 1)
-        for _ in range(60):
-            await pilot.pause()
-            await asyncio.sleep(0.02)
-            if isinstance(app.screen, HomeScreen):
-                break
-        assert isinstance(app.screen, HomeScreen)
-        assert app.session is not None
-        assert app.session.cookies.get("z_c0") == "abc"
-
-    run_guest(check)
 
 
 def test_window_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
