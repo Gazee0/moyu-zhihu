@@ -153,3 +153,27 @@ def test_article_and_comments_and_settings_order(monkeypatch: pytest.MonkeyPatch
             assert_canonical(bar_keys(app))
 
     asyncio.run(go())
+
+
+def test_keys_use_theme_accent_color(monkeypatch: pytest.MonkeyPatch) -> None:
+    """底栏的键沿用主题 accent 色（原来 Footer 的黄色高亮）。"""
+    from zhtui.ui.shortcuts import ShortcutBar
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr(
+        "zhtui.ui.home.fetch_recommend", lambda client, next_url=None, limit=10: ([], None)
+    )
+
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            bar = app.screen.query_one(ShortcutBar)
+            accent = app.current_theme.accent.lower()
+            key_spans = [span for span in bar.content.spans if span.style]
+            assert key_spans, "键应该带样式"
+            for span in key_spans:
+                style = str(span.style).lower()
+                assert "bold" in style and accent in style, (style, accent)
+
+    asyncio.run(go())

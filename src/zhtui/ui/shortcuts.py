@@ -53,13 +53,20 @@ class ShortcutBar(Static):
         except ValueError:
             return (len(KEY_ORDER), key)
 
+    def _key_style(self) -> str:
+        """和 Textual 自带 Footer 一致：键用 $footer-key-foreground（主题 accent）。"""
+        variables = getattr(self.app, "theme_variables", {}) or {}
+        color = variables.get("footer-key-foreground") or self.app.current_theme.accent
+        return f"bold {color}"
+
     def _refresh(self, *args: object) -> None:
         text = Text()
         self.keys = []
+        key_style = self._key_style()
         for position, (_key, display, description) in enumerate(self._entries()):
             if position:
                 text.append("   ")
-            text.append(display, style="bold")
+            text.append(display, style=key_style)
             self.keys.append(display)
             if description:
                 text.append(" " + description)
