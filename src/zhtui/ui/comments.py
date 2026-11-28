@@ -239,9 +239,11 @@ class CommentsScreen(PageMixin, Screen):
         view = self.query_one("#comments", ListView)
         position = (view.index or 0) + 1 if roots else 0
         mode = "最新" if self.order_by == "ts" else "默认"
+        # 还有下一页时在分母后加 +，表示根评论还没加载完
+        more = "+" if self.cursor else ""
         # 有子回复时另外标出全部条数（根评论 + 回复）
         tally = f"  共 {self.total} 条" if self.total and self.total > roots else ""
-        self.set_status(f"{position}/{roots} 条评论{tally}  评论排序：{mode}")
+        self.set_status(f"{position}/{roots}{more} 条评论{tally}  评论排序：{mode}")
 
     def action_open_browser(self) -> None:
         """o：在浏览器里打开这条内容。"""
