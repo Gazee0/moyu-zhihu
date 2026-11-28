@@ -92,10 +92,10 @@ def test_follow_tab_shows_moments(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "经济观察报发表了文章" in labels[1]
             status = app.screen.query_one("#statusbar").content.plain
             assert "关注 2 条" in status, status
-            # 关注流里 space 不显示（只有推荐能展开）
+            # 关注流也能 space 展开/收起
             from zhtui.ui.shortcuts import ShortcutBar
 
-            assert "space" not in app.screen.query_one(ShortcutBar).keys
+            assert "space" in app.screen.query_one(ShortcutBar).keys
 
     asyncio.run(go())
 
@@ -128,5 +128,53 @@ def test_back_to_feed_from_follow(monkeypatch: pytest.MonkeyPatch) -> None:
             await pilot.press("2")
             await settle(pilot)
             assert app.screen.mode == "feed"
+
+    asyncio.run(go())
+
+
+def test_follow_space_expands_card(monkeypatch: pytest.MonkeyPatch) -> None:
+    """关注流也能用 space 展开/收起全文。"""
+    moment = Moment(
+        moment_id="m1",
+        action="某人赞同了回答",
+        created=1700000000,
+        kind="answer",
+        item_id="11",
+        qid="1",
+        title="问题标题",
+        author="作者",
+        excerpt="摘要",
+        votes=1,
+        content_html="<p>这是展开后的完整正文。</p>",
+    )
+
+    async def go() -> None:
+        app = make_app(monkeypatch, moments=[moment])
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            await pilot.press("1")
+            await settle(pilot)
+            view = app.screen.query_one("#list-follow")
+            await pilot.press("space")
+            await settle(pilot)
+            text = view.children[0].query_one("Label").content.plain
+            assert "这是展开后的完整正文" in text and "▾" in text, text
+            await pilot.press("space")
+            await settle(pilot)
+            text = view.children[0].query_one("Label").content.plain
+            assert "▸" in text and "▾" not in text, text
+
+    asyncio.run(go())
+
+
+def test_click_follow_tab(monkeypatch: pytest.MonkeyPatch) -> None:
+    """点「1 关注」也要能切过去。"""
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            await pilot.click("#tabs", offset=(2, 0))
+            await settle(pilot)
+            assert app.screen.mode == "follow", app.screen.mode
 
     asyncio.run(go())

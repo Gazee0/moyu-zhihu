@@ -778,7 +778,7 @@ class HomeScreen(PageMixin, Screen):
             self.action_open_image()
 
     def _click_tab(self, event: events.Click) -> bool:
-        """点「1 推荐 / 2 热榜」切标签。"""
+        """点「1 关注 / 2 推荐 / 3 热榜」切标签。"""
         tabs = self.query_one("#tabs", Static)
         region = tabs.region
         if not tabs.display or not region:
@@ -790,10 +790,11 @@ class HomeScreen(PageMixin, Screen):
         offset = event.screen_x - region.x
         for start, end, mode in self._tab_hits:
             if start <= offset < end:
-                if mode == "feed":
-                    self.action_tab_feed()
-                else:
-                    self.action_tab_hot()
+                {
+                    "follow": self.action_tab_follow,
+                    "feed": self.action_tab_feed,
+                    "hot": self.action_tab_hot,
+                }[mode]()
                 return True
         return False
 
@@ -877,8 +878,8 @@ class HomeScreen(PageMixin, Screen):
         self.set_status("已用浏览器打开")
 
     def action_toggle(self) -> None:
-        """推荐卡片展开/收起全文（正文已经在接口里，不用再请求）。"""
-        if self.mode != "feed":
+        """卡片展开/收起全文（推荐、关注都支持，正文已经在接口里）。"""
+        if self.mode not in ("feed", "follow"):
             return
         lv = self.view()
         index = lv.index
@@ -893,7 +894,7 @@ class HomeScreen(PageMixin, Screen):
         else:
             self.feed_expanded.add(row.key)
         # 只重绘这一条，保住选中态
-        width = self.list_width("feed")
+        width = self.list_width(self.mode)
         item = lv.children[index]
         item.query_one("Label").update(self._row_text(self.mode, index + 1, row, width))
         item.refresh(layout=True)
@@ -963,8 +964,8 @@ class HomeScreen(PageMixin, Screen):
             self.load_feed(pages=FEED_INITIAL_PAGES)
 
     def _sync_space_binding(self) -> None:
-        """热榜没有可展开的内容：space 不绑定，底栏也不显示。"""
-        visible = self.mode == "feed"
+        """推荐/关注的卡片可以展开；热榜没有正文，space 隐藏。"""
+        visible = self.mode in ("feed", "follow")
         # 替换列表但保留键的位置，底栏顺序才不会乱；热榜里 show=False 直接隐藏
         self._bindings.key_to_bindings["space"] = [
             Binding("space", "toggle", "展开/收起", show=visible)
