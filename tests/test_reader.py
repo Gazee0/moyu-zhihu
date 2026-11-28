@@ -463,3 +463,53 @@ def test_reader_renders_once_when_entering_from_feed(monkeypatch: pytest.MonkeyP
 
     asyncio.run(go())
     assert calls == ["fill"], f"只该渲染一次，实际 {calls}"
+
+
+def test_collapsed_answer_body_takes_at_most_three_lines(monkeypatch: pytest.MonkeyPatch) -> None:
+    """收起态一条回答最多 3 行：作者行 + 正文最多 2 行（按显示宽度裁）。"""
+    from zhtui.app import ZhtuiApp
+    from zhtui.ui.reader import ReaderScreen
+
+    long_body = "<p>" + "这个问题的关键在于长期盈利能不能持续增长，而不是短期的涨跌。" * 6 + "</p>"
+    answers = [
+        Answer(
+            aid=f"a{i}",
+            qid="123",
+            author=Author(name=f"答主{i}"),
+            content_html=long_body,
+            votes=10,
+            comments=2,
+            created=1700000000,
+        )
+        for i in range(3)
+    ]
+    monkeypatch.setattr(
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, offset=0, limit=10: (QUESTION, answers, False),
+    )
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(60, 50)) as pilot:
+            app.push_screen(ReaderScreen("123", "如何看待这件事？"))
+            for _ in range(250):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                try:
+                    items = app.screen.query_one("#answers").children
+                    if items and items[0].query("Label"):
+                        break
+                except Exception:
+                    continue
+            for _ in range(10):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+
+            items = app.screen.query_one("#answers").children
+            heights = [item.region.height for item in items]
+            # 作者行 1 行 + 正文最多 3 行 = 4 行
+            assert heights == [4, 4, 4], f"收起态正文最多 3 行（含作者行 4 行），实际 {heights}"
+            label = items[0].query_one("Label").content.plain
+            assert "…" in label, "被截断的正文要有省略号"
+
+    asyncio.run(go())

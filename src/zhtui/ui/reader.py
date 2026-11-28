@@ -22,7 +22,8 @@ from .comments import CommentsScreen
 from .textfit import clip_display_lines, split_two_lines
 
 QUESTION_MAX_LINES = 2   # 问题描述最多显示几行（问题区要小）
-EXCERPT_CHARS = 80       # 收起时回答摘要字数
+EXCERPT_CHARS = 80       # 摘要默认字数（评论页等地方用）
+ANSWER_BODY_LINES = 3    # 收起时正文最多显示几行（作者行另算）
 PAGE_SIZE = 10
 
 
@@ -243,10 +244,13 @@ class ReaderScreen(Screen):
             text.append_text(html_render.render(answer.content_html, emphasize=False))
             text.stylize(muted, start, len(text))
         else:
-            excerpt = _excerpt(answer.content_html)
-            if len(excerpt) > EXCERPT_CHARS:
-                excerpt = excerpt[:EXCERPT_CHARS].rstrip() + "…"
-            text.append(excerpt or "(空)", style=muted)
+            # 收起态正文最多 ANSWER_BODY_LINES 行，按显示宽度裁（超了补省略号）
+            excerpt = _excerpt(answer.content_html, limit=width * ANSWER_BODY_LINES * 2)
+            body = Text(excerpt or "(空)")
+            body = clip_display_lines(body, ANSWER_BODY_LINES, width)
+            start = len(text)
+            text.append_text(body)
+            text.stylize(muted, start, len(text))
         # 条目之间的空行交给 CSS 的 margin（在边框外面），选中竖线只包住内容
         return text
 
