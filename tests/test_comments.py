@@ -146,69 +146,6 @@ def test_comment_without_replies_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     run_comments(monkeypatch, check)
 
 
-def test_m_loads_more_replies(monkeypatch: pytest.MonkeyPatch) -> None:
-    """「还有 N 条回复」可以用 m 继续加载。"""
-    from zhtui.app import ZhtuiApp
-    from zhtui.ui.comments import CommentsScreen
-
-    page1 = [Comment(cid="r1", author="第一个回复", content_html="<p>一</p>", votes=3, reply_to_id="c1")]
-    page2 = [Comment(cid="r2", author="第二个回复", content_html="<p>二</p>", votes=2, reply_to_id="c1")]
-    parent = Comment(
-        cid="c1", author="楼主", content_html="<p>正文</p>", votes=9, child_count=2
-    )
-    calls = {"n": 0}
-
-    def fake_children(client, cid, limit=20, cursor=None):
-        calls["n"] += 1
-        if calls["n"] == 1:
-            return page1, "next-cursor", 2
-        return page2, None, 2
-
-    monkeypatch.setattr(
-        "zhtui.ui.comments.fetch_comments_bulk", lambda client, aid, pages=10, **kwargs: ([parent], None, 2)
-    )
-    monkeypatch.setattr("zhtui.ui.comments.fetch_child_comments", fake_children)
-
-    async def check(app, pilot):
-        view = app.screen.query_one("#comments")
-        view.index = 0
-        await pilot.pause()
-        await pilot.press("space")
-        for _ in range(40):
-            await pilot.pause()
-            await asyncio.sleep(0.02)
-            if "第一个回复" in view.children[0].query_one("Label").content.plain:
-                break
-        first = view.children[0].query_one("Label").content.plain
-        assert "还有 1 条回复" in first
-
-        await pilot.press("n")
-        for _ in range(40):
-            await pilot.pause()
-            await asyncio.sleep(0.02)
-            text = view.children[0].query_one("Label").content.plain
-            if "第二个回复" in text:
-                break
-        assert "第二个回复" in view.children[0].query_one("Label").content.plain
-
-    async def go():
-        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
-        async with app.run_test(size=(79, 50)) as pilot:
-            app.push_screen(CommentsScreen("a1", "标题", "楼主"))
-            for _ in range(80):
-                await pilot.pause()
-                await asyncio.sleep(0.02)
-                try:
-                    if app.screen.query_one("#comments").children:
-                        break
-                except Exception:
-                    continue
-            await pilot.pause()
-            await check(app, pilot)
-
-    asyncio.run(go())
-
-
 def test_duplicate_comments_are_deduped(monkeypatch: pytest.MonkeyPatch) -> None:
     """同一条评论在列表里只应出现一次。"""
     from zhtui.app import ZhtuiApp

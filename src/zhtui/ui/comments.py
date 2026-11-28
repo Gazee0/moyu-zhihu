@@ -39,7 +39,6 @@ class CommentsScreen(PageMixin, Screen):
         Binding("space", "toggle", "展开", priority=True, show=False),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
-        ("n", "more", "更多回复"),
         ("t", "toggle_order", "切换排序"),
         ("o", "open_browser", "浏览器打开"),
     ]
@@ -61,7 +60,6 @@ class CommentsScreen(PageMixin, Screen):
         self.excerpt = excerpt
         self.comments: list[Comment] = []
         self.replies: dict[str, list[Comment]] = {}
-        self.reply_cursor: dict[str, str | None] = {}
         self.expanded: set[str] = set()
         self.cursor: str | None = None
         self.order_by = "score"   # score=默认（热度），ts=最新
@@ -214,8 +212,7 @@ class CommentsScreen(PageMixin, Screen):
                 text.stylize(muted, start, len(text))
             remaining = comment.child_count - len(replies)
             if remaining > 0:
-                more = "  n 加载" if self.reply_cursor.get(comment.cid) else ""
-                text.append(f"\n\n    还有 {remaining} 条回复{more}", style=muted)
+                text.append(f"\n\n    还有 {remaining} 条回复", style=muted)
         # 评论之间的空行交给 CSS 的 margin，选中竖线只包住内容
         return text
 
@@ -278,48 +275,11 @@ class CommentsScreen(PageMixin, Screen):
         self, cid: str, replies: list[Comment], cursor: str | None, index: int
     ) -> None:
         self.replies[cid] = replies
-        self.reply_cursor[cid] = cursor
         if replies:
             self.expanded.add(cid)
             self.update_comment_row(index)
         else:
             self.set_status("这条评论没有回复")
-
-    def action_more(self) -> None:
-        """加载当前展开评论的更多回复。"""
-        view = self.query_one("#comments", ListView)
-        index = view.index
-        if index is None or not (0 <= index < len(self.comments)):
-            return
-        comment = self.comments[index]
-        if comment.cid not in self.expanded:
-            self.set_status("先回车展开这条评论的回复")
-            return
-        cursor = self.reply_cursor.get(comment.cid)
-        if not cursor:
-            self.set_status("没有更多回复了")
-            return
-        self.set_status("加载中…")
-        self.load_more_replies(comment.cid, index)
-
-    @work(thread=True, group="replies")
-    def load_more_replies(self, cid: str, index: int) -> None:
-        cursor = self.reply_cursor.get(cid)
-        try:
-            replies, next_cursor, _ = fetch_child_comments(
-                self.app.api, cid, limit=20, cursor=cursor
-            )
-        except (AuthError, RiskBlocked, ApiError) as exc:
-            self.post(self.fail, f"回复加载失败：{exc}")
-            return
-        self.post(self.apply_more_replies, cid, replies, next_cursor, index)
-
-    def apply_more_replies(
-        self, cid: str, replies: list[Comment], cursor: str | None, index: int
-    ) -> None:
-        self.replies.setdefault(cid, []).extend(replies)
-        self.reply_cursor[cid] = cursor
-        self.update_comment_row(index)
 
     # ---- 交互 ----
 
