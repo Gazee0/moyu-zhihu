@@ -294,6 +294,24 @@ class ZhtuiApp(App):
     .compact #login { padding: 0; }
     .compact #login-title { display: none; }
     #login-status { margin-top: 1; }
+#login-methods {
+        height: auto;
+        max-height: 12;
+        margin-top: 1;
+        background: transparent;
+        background-tint:  0%;
+    }
+    #login-methods ListItem {
+        background: transparent;
+        border-left: blank ;
+        padding-left: 1;
+    }
+    #login-methods ListItem.-highlight {
+        background: transparent;
+        border-left: heavy ;
+    }
+    #login-methods ListItem.-highlight Label { background: transparent; }
+    #login-methods Label { width: 100%; }
     #login-hint { color: $text-muted; }
     #dialog-note { color: $text-muted; margin-bottom: 1; }
     #cookie-input { border: tall $primary; }

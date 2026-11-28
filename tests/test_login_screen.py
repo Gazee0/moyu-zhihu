@@ -75,14 +75,29 @@ async def open_login(app, pilot) -> None:
             break
 
 
+async def choose(app, pilot, index: int) -> None:
+    """在登录方式列表里选中第 index 项并回车。"""
+    view = app.screen.query_one("#login-methods")
+    view.index = index
+    await pilot.pause()
+    await pilot.press("enter")
+    await pilot.pause()
+
+
 def test_login_screen_offers_browser_and_cookie() -> None:
     async def check(app, pilot):
         await open_login(app, pilot)
         from zhtui.ui.login import LoginScreen
 
         assert isinstance(app.screen, LoginScreen)
+        labels = [
+            item.query_one("Label").content.plain
+            for item in app.screen.query_one("#login-methods").children
+        ]
+        joined = "\n".join(labels)
+        assert "窗口登录" in joined and "浏览器读取" in joined and "Cookie" in joined
         hint = app.screen.query_one("#login-hint").content.plain
-        assert "w" in hint and "b" in hint and "Cookie" in hint
+        assert "Enter" in hint and "↑↓" in hint
 
     run_guest(check)
 
@@ -94,7 +109,7 @@ def test_cookie_modal_rejects_missing_z_c0() -> None:
 
     async def check(app, pilot):
         await open_login(app, pilot)
-        await pilot.press("c")
+        await choose(app, pilot, 2)
         await pilot.pause()
         modal = app.screen
         assert isinstance(modal, CookieModal)
@@ -116,7 +131,7 @@ def test_cookie_modal_logs_in_with_valid_cookie() -> None:
 
     async def check(app, pilot):
         await open_login(app, pilot)
-        await pilot.press("c")
+        await choose(app, pilot, 2)
         await pilot.pause()
         modal = app.screen
         assert isinstance(modal, CookieModal)
@@ -135,7 +150,7 @@ def test_cookie_modal_logs_in_with_valid_cookie() -> None:
 
 
 def test_browser_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
-    """b 从浏览器读取登录态，成功后进主屏。"""
+    """列表里选「浏览器读取」，成功后进主屏。"""
     from zhtui.auth.browser_cookies import BrowserReport
     from zhtui.ui.home import HomeScreen
 
@@ -151,7 +166,7 @@ def test_browser_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
 
     async def check(app, pilot):
         await open_login(app, pilot)
-        await pilot.press("b")
+        await choose(app, pilot, 1)
         for _ in range(60):
             await pilot.pause()
             await asyncio.sleep(0.02)
@@ -165,7 +180,7 @@ def test_browser_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_window_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
-    """w 走 CDP 窗口登录，拿到 cookie 后进主屏。"""
+    """列表里选「窗口登录」，拿到 cookie 后进主屏。"""
     from zhtui.auth.browser_window import WindowLogin
     from zhtui.ui.home import HomeScreen
 
@@ -181,7 +196,7 @@ def test_window_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
 
     async def check(app, pilot):
         await open_login(app, pilot)
-        await pilot.press("w")
+        await choose(app, pilot, 0)
         for _ in range(120):
             await pilot.pause()
             await asyncio.sleep(0.02)
@@ -196,14 +211,14 @@ def test_window_login_reads_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_window_login_cancelled_stays_on_login(monkeypatch: pytest.MonkeyPatch) -> None:
-    """w 没拿到 cookie 时留在登录页并提示，不崩。"""
+    """窗口登录没拿到 cookie 时留在登录页并提示，不崩。"""
     from zhtui.ui.login import LoginScreen
 
     monkeypatch.setattr("zhtui.ui.login.capture_cookies_via_window", lambda **kwargs: None)
 
     async def check(app, pilot):
         await open_login(app, pilot)
-        await pilot.press("w")
+        await choose(app, pilot, 0)
         for _ in range(120):
             await pilot.pause()
             await asyncio.sleep(0.02)

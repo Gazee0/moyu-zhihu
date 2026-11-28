@@ -11,9 +11,10 @@ import threading
 from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Footer, Input, Label, Static
+from textual.widgets import Footer, Input, Label, ListItem, ListView, Static
 
 from ..api.client import ApiError, AuthError, Client
 from ..auth.browser_cookies import import_browser_cookies, parse_cookie_text
@@ -83,13 +84,17 @@ class CookieModal(ModalScreen[Session | None]):
 
 
 class LoginScreen(Screen):
-    """登录入口：浏览器窗口登录 / 本机浏览器读取 / Cookie 粘贴。"""
+    """登录入口：浏览器窗口登录 / 本机浏览器读取 / Cookie 粘贴（方向键 + Enter 选择）。"""
 
     BINDINGS = [
-        ("w", "window_login", "窗口登录"),
-        ("b", "browser_login", "浏览器读取"),
-        ("c", "cookie_login", "粘贴 Cookie"),
+        Binding("enter", "choose", "确认", priority=True),
         ("q", "app.quit", "退出"),
+    ]
+
+    METHODS = [
+        ("窗口登录", "打开一个专用浏览器窗口登录（最稳，不碰现有浏览器，Windows / macOS 通用）"),
+        ("浏览器读取", "从本机已登录的浏览器读取（Firefox 直接读；Chromium 系可能因加密读不到）"),
+        ("粘贴 Cookie", "支持 Cookie 头、curl 命令、JSON"),
     ]
 
     def __init__(self, *args, **kwargs) -> None:
@@ -100,16 +105,35 @@ class LoginScreen(Screen):
         with Vertical(id="login"):
             yield Static("登录知乎", id="login-title")
             yield Static(id="login-status")
+            yield ListView(id="login-methods")
             yield Static(id="login-hint")
         yield Footer()
 
     def on_mount(self) -> None:
+        view = self.query_one("#login-methods", ListView)
+        for title, description in self.METHODS:
+            view.append(ListItem(Label(self._method_text(title, description))))
+        view.index = 0
+        view.focus()
         self._set_status("请选择登录方式")
-        self._set_hint(
-            "w  打开一个专用浏览器窗口登录（最稳，不碰现有浏览器，Windows / macOS 通用）\n"
-            "b  从本机已登录的浏览器读取（Firefox 直接读；Chromium 系可能因加密读不到）\n"
-            "c  粘贴 Cookie（支持 Cookie 头、curl 命令、JSON）"
-        )
+        self._set_hint("↑↓ 选择，Enter 确认")
+
+    def _method_text(self, title: str, description: str) -> Text:
+        text = Text()
+        text.append(title, style=f"bold {palette.title(self.app)}")
+        text.append("\n" + description, style=palette.body(self.app))
+        return text
+
+    # ---- 选择 ----
+
+    def action_choose(self) -> None:
+        index = self.query_one("#login-methods", ListView).index or 0
+        if index == 0:
+            self.action_window_login()
+        elif index == 1:
+            self.action_browser_login()
+        else:
+            self.action_cookie_login()
 
     # ---- 专用浏览器窗口（CDP）----
 
@@ -143,11 +167,7 @@ class LoginScreen(Screen):
 
     def _window_login_failed(self) -> None:
         self._set_status("窗口登录没有完成（取消、关闭了窗口或超时）")
-        self._set_hint(
-            "w  重试\n"
-            "b  改为读取本机浏览器\n"
-            "c  粘贴 Cookie（支持 Cookie 头、curl 命令、JSON）"
-        )
+        self._set_hint("按 Enter 重试，或 ↑↓ 换一种方式")
 
     # ---- 本机浏览器读取 ----
 
@@ -181,16 +201,12 @@ class LoginScreen(Screen):
     def _browser_need_login(self, reason: str) -> None:
         """没读到就帮用户把登录页打开，登录完再按一次 b。"""
         self._set_status(f"没读到登录态：{reason}")
-        self._set_hint(
-            "w  打开专用浏览器窗口登录（绕开加密与文件锁，最稳）\n"
-            "b  重试读取本机浏览器（Chrome/Edge 运行中会锁住 cookie 库）\n"
-            "c  粘贴 Cookie（支持 Cookie 头、curl 命令、JSON）"
-        )
+        self._set_hint("按 Enter 重试；Chrome/Edge 运行中会锁住 cookie 库，换「窗口登录」更稳")
         self.app.open_url("https://www.zhihu.com/signin")
 
     def _browser_fail(self, message: str) -> None:
         self._set_status(message)
-        self._set_hint("w  用专用窗口重新登录\nc  粘贴 Cookie")
+        self._set_hint("按 Enter 重试，或 ↑↓ 换一种方式")
 
     # ---- Cookie 粘贴 ----
 
