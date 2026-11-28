@@ -89,6 +89,10 @@ def test_article_renders_and_scrolls(monkeypatch: pytest.MonkeyPatch) -> None:
             body = app.screen.query_one("#article-content").content.plain
             assert "文章的正文内容" in body
 
+            # 标题/作者区和正文之间有一条分隔线
+            border = app.screen.query_one("#article-header").styles.border
+            assert border.bottom[0] == "solid"
+
             before = app.screen.query_one("#article-body").scroll_y
             await pilot.press("j")
             await pilot.pause()

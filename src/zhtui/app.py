@@ -219,7 +219,11 @@ class ZhtuiApp(App):
     }
     /* 文章阅读页 */
     #article { height: 1fr; }
-    #article-header { height: auto; padding: 0 1; }
+    #article-header {
+        height: auto;
+        padding: 0 1;
+        border-bottom: solid $panel;
+    }
     #article-body { height: 1fr; padding: 0 1; }
     #article-content { height: auto; width: 100%; }
     #article-status {
