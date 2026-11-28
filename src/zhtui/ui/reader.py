@@ -225,8 +225,8 @@ class ReaderScreen(PageMixin, Screen):
         # 固定顺序：赞同 / 收藏 / 评论 / 时间，0 也显示
         meta = [
             f"▲{answer.votes}",
-            f"★{answer.favlists}",
-            f"✉{answer.comments}",
+            f"收藏{answer.favlists}",
+            f"评论{answer.comments}",
         ]
         when = fmt_date(answer.created)
         if when:
@@ -348,4 +348,3 @@ class ReaderScreen(PageMixin, Screen):
         )
 
     # ---- worker 线程回主线程 ----
-
