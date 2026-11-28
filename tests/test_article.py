@@ -197,6 +197,6 @@ def test_article_status_shows_zero_counts(monkeypatch: pytest.MonkeyPatch) -> No
                     break
             await pilot.pause()
             status = app.screen.query_one("#statusbar").content.plain
-            assert "▲0" in status and "0 评论" in status, status
+            assert "▲0" in status and "收藏0" in status and "评论0" in status, status
 
     asyncio.run(go())

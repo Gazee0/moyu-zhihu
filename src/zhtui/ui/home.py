@@ -79,7 +79,11 @@ def row_from_hot(item: HotItem) -> Row:
 
 
 def row_from_feed(item: FeedItem) -> Row:
-    info = [f"▲{format_count(item.votes)}", f"{format_count(item.comments)} 评论"]
+    info = [
+        f"▲{format_count(item.votes)}",
+        f"收藏{format_count(item.favlists)}",
+        f"评论{format_count(item.comments)}",
+    ]
     if item.created:
         info.append(datetime.fromtimestamp(item.created).strftime("%Y-%m-%d"))
     meta = f"{item.author}  ▲{format_count(item.votes)}"

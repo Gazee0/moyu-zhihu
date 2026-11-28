@@ -122,7 +122,8 @@ class ArticleScreen(PageMixin, Screen):
             return "加载中…"
         parts = [
             f"▲{format_count(article.votes)}",
-            f"{format_count(article.comments)} 评论",
+            f"收藏{format_count(article.favlists)}",
+            f"评论{format_count(article.comments)}",
         ]
         # 网页上显示的是「编辑于 XXXX-XX-XX」，即 updated；没编辑过才退回发布时间
         if article.updated:

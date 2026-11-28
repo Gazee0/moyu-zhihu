@@ -140,6 +140,7 @@ class FeedItem:
     excerpt: str = ""
     votes: int = 0
     comments: int = 0
+    favlists: int = 0
     created: int = 0
     image_url: str = ""
     url: str = ""
@@ -182,6 +183,7 @@ class FeedItem:
             excerpt=_text(target.get("excerpt")) or _text(target.get("excerpt_new")),
             votes=to_int(target.get("voteup_count")),
             comments=to_int(target.get("comment_count")),
+            favlists=to_int(target.get("favorite_count") or target.get("favlists_count")),
             created=to_int(target.get("created_time")),
             image_url=_text(target.get("thumbnail")) or _text(target.get("image_url")),
             url=url,
@@ -245,6 +247,7 @@ class Article:
     content_html: str = ""
     votes: int = 0
     comments: int = 0
+    favlists: int = 0
     created: int = 0
     updated: int = 0
     url: str = ""
@@ -268,6 +271,7 @@ class Article:
             content_html=_text(raw.get("content")),
             votes=to_int(raw.get("voteup_count")),
             comments=to_int(raw.get("comment_count")),
+            favlists=to_int(raw.get("favlists_count") or raw.get("favorite_count")),
             created=to_int(raw.get("created_time") or raw.get("created")),
             updated=to_int(raw.get("updated_time") or raw.get("updated")),
             url=f"https://zhuanlan.zhihu.com/p/{ident}",

@@ -956,6 +956,6 @@ def test_zero_counts_are_shown_on_card(monkeypatch: pytest.MonkeyPatch) -> None:
             await pilot.pause()
             label = app.screen.query_one("#list-feed").children[0].query_one("Label")
             text = label.content.plain
-            assert "▲0" in text and "0 评论" in text, text
+            assert "▲0" in text and "收藏0" in text and "评论0" in text, text
 
     asyncio.run(go())
