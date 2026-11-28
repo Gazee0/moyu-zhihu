@@ -270,7 +270,7 @@ def test_t_toggles_comment_order(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             await pilot.pause()
             assert orders[0] == "score"
-            assert "排序：默认" in app.screen.query_one("#statusbar").content.plain
+            assert "评论排序：默认" in app.screen.query_one("#statusbar").content.plain
 
             await pilot.press("t")
             for _ in range(80):
@@ -280,7 +280,7 @@ def test_t_toggles_comment_order(monkeypatch: pytest.MonkeyPatch) -> None:
                     break
             await pilot.pause()
             assert orders[-1] == "ts"
-            assert "排序：最新" in app.screen.query_one("#statusbar").content.plain
+            assert "评论排序：按时间" in app.screen.query_one("#statusbar").content.plain
 
     asyncio.run(go())
 

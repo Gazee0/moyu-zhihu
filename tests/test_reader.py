@@ -787,19 +787,19 @@ def test_t_toggles_answer_sort(monkeypatch: pytest.MonkeyPatch) -> None:
                 except Exception:
                     continue
             await pilot.pause()
-            assert "排序：默认" in app.screen.query_one("#statusbar").content.plain
+            assert "回答排序：默认" in app.screen.query_one("#statusbar").content.plain
 
             await pilot.press("t")
             for _ in range(120):
                 await pilot.pause()
                 await asyncio.sleep(0.02)
                 try:
-                    if app.screen.query_one("#answers").children and "排序：最新" in app.screen.query_one("#statusbar").content.plain:
+                    if app.screen.query_one("#answers").children and "回答排序：按时间" in app.screen.query_one("#statusbar").content.plain:
                         break
                 except Exception:
                     continue
             assert "created" in calls, calls
-            assert "排序：最新" in app.screen.query_one("#statusbar").content.plain
+            assert "回答排序：按时间" in app.screen.query_one("#statusbar").content.plain
             assert app.screen.query_one("#answers").index == 0
 
     asyncio.run(go())

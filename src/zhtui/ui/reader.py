@@ -34,7 +34,7 @@ class ReaderScreen(PageMixin, Screen):
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("c", "comments", "评论"),
-        ("t", "toggle_sort", "排序"),
+        ("t", "toggle_sort", "切换排序"),
     ]
 
     def __init__(self, qid: str, title: str = "", focus: Answer | None = None) -> None:
@@ -278,8 +278,8 @@ class ReaderScreen(PageMixin, Screen):
         position = (view.index or 0) + 1 if loaded else 0
         folded = sum(1 for answer in self.answers if answer.collapsed) + self.hidden_count()
         tail = f"  已折叠 {folded}" if folded else ""
-        mode = "最新" if self.sort_by == "created" else "默认"
-        self.set_status(f"{position} / {total} 个回答{tail}  排序：{mode}")
+        mode = "按时间" if self.sort_by == "created" else "默认"
+        self.set_status(f"{position} / {total} 个回答{tail}  回答排序：{mode}")
 
 
     def fail(self, message: str) -> None:
