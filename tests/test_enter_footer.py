@@ -47,7 +47,7 @@ def test_home_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:
         async with app.run_test(size=(100, 30)) as pilot:
             await pilot.pause()
             keys = footer_keys(app)
-            assert "Enter" in keys, keys
+            assert "⏎" in keys, keys
 
     asyncio.run(go())
 
@@ -80,7 +80,7 @@ def test_reader_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:
                 except Exception:
                     continue
             keys = footer_keys(app)
-            assert "Enter" in keys, keys
+            assert "⏎" in keys, keys
 
     asyncio.run(go())
 
@@ -110,6 +110,6 @@ def test_article_footer_shows_enter(monkeypatch: pytest.MonkeyPatch) -> None:
                 if "正文" in app.screen.query_one("#article-content").content.plain:
                     break
             keys = footer_keys(app)
-            assert "Enter" in keys, keys
+            assert "⏎" in keys, keys
 
     asyncio.run(go())

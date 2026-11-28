@@ -29,7 +29,7 @@ class ReaderScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "返回"),
         ("space", "toggle", "展开/收起"),
-        Binding("enter", "comments", "评论", priority=True, key_display="Enter"),
+        Binding("enter", "comments", "评论", priority=True, key_display="⏎"),
         ("o", "open_browser", "浏览器打开"),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
