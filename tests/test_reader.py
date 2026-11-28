@@ -108,7 +108,7 @@ def test_space_expands_and_collapses(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_status_shows_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     async def check(app, pilot):
-        status = app.screen.query_one("#reader-status").content.plain
+        status = app.screen.query_one("#statusbar").content.plain
         # QUESTION.answer_count = 42，当前加载了 2 条
         assert "2 / 42 个回答" in status
 
@@ -120,7 +120,7 @@ def test_status_falls_back_to_loaded_count(monkeypatch: pytest.MonkeyPatch) -> N
     empty_total = Question(qid="123", title="如何看待这件事？", answer_count=0)
 
     async def check(app, pilot):
-        status = app.screen.query_one("#reader-status").content.plain
+        status = app.screen.query_one("#statusbar").content.plain
         assert status.startswith("2 个回答")
         assert "/" not in status.split("·")[0]
 
@@ -384,7 +384,7 @@ def test_pins_feed_answer_first(monkeypatch: pytest.MonkeyPatch) -> None:
         assert "-highlight" in view.children[0].classes, "置顶那条要有选中竖线"
         assert "点进来的正文内容" in first, "置顶那条默认展开，直接看全文"
         assert first.startswith("1 "), "置顶那条行首是序号"
-        assert "4 / 30 个回答" in screen.query_one("#reader-status").content.plain
+        assert "4 / 30 个回答" in screen.query_one("#statusbar").content.plain
 
     run_focus_reader(monkeypatch, focus, body, page=[others[0], focus, others[1], others[2]])
 

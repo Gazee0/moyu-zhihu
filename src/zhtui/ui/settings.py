@@ -10,13 +10,14 @@ from textual.screen import Screen
 from textual.widgets import Footer, Label, ListItem, ListView, Static
 
 from . import palette
+from .common import PageMixin
 from .login import LoginScreen
 
 THEME_LABEL = {"dark": "深色", "light": "浅色"}
 IMAGE_LABEL = {"thumb": "显示缩略图", "none": "不显示"}
 
 
-class SettingsScreen(Screen):
+class SettingsScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "返回"),
         Binding("enter", "activate", "修改", priority=True),
@@ -28,7 +29,7 @@ class SettingsScreen(Screen):
             yield Static("设置", id="settings-title")
             yield ListView(id="settings")
         yield Static("", classes="gap")
-        yield Static(id="settings-status")
+        yield Static(id="statusbar")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -72,10 +73,6 @@ class SettingsScreen(Screen):
                     self.render_row(index, label, value)
                 )
 
-    def set_status(self, message: str) -> None:
-        self.query_one("#settings-status", Static).update(
-            Text(message, style=palette.body(self.app))
-        )
 
     # ---- 交互 ----
 

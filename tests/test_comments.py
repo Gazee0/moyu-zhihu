@@ -121,7 +121,7 @@ def test_enter_expands_replies_with_direction(monkeypatch: pytest.MonkeyPatch) -
         # 回复其他人才标出「@被回复人」
         assert "@作者" in text
         assert "回车收起" not in text
-        status = app.screen.query_one("#comments-status").content.plain
+        status = app.screen.query_one("#statusbar").content.plain
         assert "条评论" in status, "状态栏保留条数"
         assert "按赞排序" not in status and "已展开" not in status, "这两段已去掉"
 
@@ -137,10 +137,10 @@ def test_comment_without_replies_hint(monkeypatch: pytest.MonkeyPatch) -> None:
         for _ in range(40):
             await pilot.pause()
             await asyncio.sleep(0.02)
-            status = app.screen.query_one("#comments-status").content.plain
+            status = app.screen.query_one("#statusbar").content.plain
             if "没有回复" in status:
                 break
-        assert "没有回复" in app.screen.query_one("#comments-status").content.plain
+        assert "没有回复" in app.screen.query_one("#statusbar").content.plain
 
     run_comments(monkeypatch, check)
 

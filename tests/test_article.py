@@ -84,7 +84,7 @@ def test_article_renders_and_scrolls(monkeypatch: pytest.MonkeyPatch) -> None:
                     continue
             await pilot.pause()
 
-            status = app.screen.query_one("#article-status").content.plain
+            status = app.screen.query_one("#statusbar").content.plain
             assert "编辑于 2025-11-28" in status, status
 
             header = app.screen.query_one("#article-header").content.plain

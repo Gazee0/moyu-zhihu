@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
@@ -18,16 +16,16 @@ from ..api.models import Answer, Question
 from ..render import html as html_render
 from . import palette
 from .avatar import avatar
+from .common import PageMixin, excerpt, fmt_date
 from .comments import CommentsScreen
 from .textfit import clip_display_lines, split_two_lines
 
 QUESTION_MAX_LINES = 2   # 问题描述最多显示几行（问题区要小）
-EXCERPT_CHARS = 80       # 摘要默认字数（评论页等地方用）
 ANSWER_BODY_LINES = 3    # 收起时正文最多显示几行（作者行另算）
 PAGE_SIZE = 10
 
 
-class ReaderScreen(Screen):
+class ReaderScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape,b", "app.pop_screen", "返回"),
         ("space", "toggle", "展开/收起"),
@@ -56,7 +54,7 @@ class ReaderScreen(Screen):
             yield Static(id="question-panel")
             yield ListView(id="answers")
         yield Static("", classes="gap")
-        yield Static(id="reader-status")
+        yield Static(id="statusbar")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -71,22 +69,22 @@ class ReaderScreen(Screen):
     def load_answers(self, offset: int) -> None:
         self.busy = True
         if offset == 0:
-            self._post(self.set_status, "加载中…")
+            self.post(self.set_status, "加载中…")
             self._fill_focus_content()
         try:
             question, answers, has_more = fetch_answers(
                 self.app.api, self.qid, offset=offset, limit=PAGE_SIZE
             )
         except AuthError:
-            self._post(self.app.require_login)
+            self.post(self.app.require_login)
             return
         except RiskBlocked as exc:
-            self._post(self.fail, f"触发了知乎风控：{exc}")
+            self.post(self.fail, f"触发了知乎风控：{exc}")
             return
         except ApiError as exc:
-            self._post(self.fail, f"加载失败：{exc}")
+            self.post(self.fail, f"加载失败：{exc}")
             return
-        self._post(self.apply, question, answers, has_more, offset)
+        self.post(self.apply, question, answers, has_more, offset)
 
     def _fill_focus_content(self) -> None:
         """推荐流经常只给摘要，置顶那条的正文要单独补一次（worker 线程调用）。"""
@@ -98,7 +96,7 @@ class ReaderScreen(Screen):
         except (AuthError, RiskBlocked, ApiError):
             return
         if full and full.content_html:
-            self._post(self.replace_focus, full)
+            self.post(self.replace_focus, full)
 
     def replace_focus(self, full: Answer) -> None:
         """补到正文后替换置顶那条（保持它仍是第一条）。"""
@@ -229,7 +227,7 @@ class ReaderScreen(Screen):
             meta.append(f"▲{answer.votes}")
         if answer.comments:
             meta.append(f"{answer.comments} 评论")
-        when = _fmt_time(answer.created)
+        when = fmt_date(answer.created)
         if when:
             meta.append(when)
         if meta:
@@ -243,8 +241,8 @@ class ReaderScreen(Screen):
             text.stylize(muted, start, len(text))
         else:
             # 收起态正文最多 ANSWER_BODY_LINES 行，按显示宽度裁（超了补省略号）
-            excerpt = _excerpt(answer.content_html, limit=width * ANSWER_BODY_LINES * 2)
-            body = Text(excerpt or "(空)")
+            preview = excerpt(answer.content_html, limit=width * ANSWER_BODY_LINES * 2)
+            body = Text(preview or "(空)")
             body = clip_display_lines(body, ANSWER_BODY_LINES, width)
             start = len(text)
             text.append_text(body)
@@ -261,9 +259,6 @@ class ReaderScreen(Screen):
         else:
             self.set_status(f"{loaded} 个回答")
 
-    def set_status(self, message: str, *, error: bool = False) -> None:
-        style = "bold red" if error else "dim"
-        self.query_one("#reader-status", Static).update(Text(message, style=style))
 
     def fail(self, message: str) -> None:
         self.busy = False
@@ -345,38 +340,9 @@ class ReaderScreen(Screen):
                 answer.aid,
                 self.question.title,
                 answer.author.name,
-                _excerpt(answer.content_html),
+                excerpt(answer.content_html),
             )
         )
 
     # ---- worker 线程回主线程 ----
 
-    def _post(self, fn, *args) -> None:
-        if not self.is_mounted:
-            return
-        try:
-            self.app.call_from_thread(fn, *args)
-        except RuntimeError:
-            pass
-
-
-def _excerpt(html: str, limit: int = EXCERPT_CHARS) -> str:
-    """取纯文本摘要：去掉分割线之类的装饰行，压平空白。"""
-    lines = []
-    for line in html_render.plain(html).split("\n"):
-        line = line.strip()
-        if not line:
-            continue
-        if set(line) <= {"─", "▎", " "}:  # <hr> 之类
-            continue
-        lines.append(line)
-    text = " ".join(" ".join(lines).split())
-    if len(text) > limit:
-        text = text[:limit].rstrip() + "…"
-    return text
-
-
-def _fmt_time(ts: int) -> str:
-    if not ts:
-        return ""
-    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")

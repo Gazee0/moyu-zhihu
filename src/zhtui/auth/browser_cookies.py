@@ -1,21 +1,11 @@
-"""从本机浏览器里读知乎 cookie（Windows / macOS / Linux 通用）。
+"""从本机浏览器读知乎 cookie（Windows / macOS / Linux）。
 
-两条技术路线：
+- Firefox 系：`cookies.sqlite` 是明文，直接查。
+- Chromium 系：`encrypted_value` 分平台解密 —— Windows 用 DPAPI + AES-256-GCM，
+  macOS / Linux 用 PBKDF2-SHA1 派生密钥 + AES-128-CBC。
+  Chrome ≥ 127 的 v20 App-Bound cookie 解不开，会报告原因让用户改用粘贴 Cookie。
 
-- **Firefox 系**（Firefox / Zen / LibreWolf）：`cookies.sqlite` 里是明文，直接查。
-- **Chromium 系**（Chrome / Edge / Brave / Vivaldi / Chromium / Opera / Arc …）：
-  `Cookies` 库的 `encrypted_value` 是加密的，各平台解法和密钥来源不同：
-
-  | 平台 | 密钥 | 算法 |
-  |---|---|---|
-  | Windows | `Local State` 里 `os_crypt.encrypted_key`（DPAPI 保护）解出 32 字节 | AES-256-GCM，nonce 在 `v10` 后 12 字节 |
-  | macOS | 钥匙串 `"<Browser> Safe Storage"` → PBKDF2-SHA1(1003 轮) 16 字节 | AES-128-CBC，iv 为 16 个空格 |
-  | Linux | `"peanuts"` → PBKDF2-SHA1(1 轮) 16 字节 | AES-128-CBC，同上 |
-
-  新版 Chrome（≥ 127）在 Windows 上用 v20 App-Bound 加密，密钥被绑在浏览器进程上，
-  属于官方设计的"防导出"，离线解不开 —— 这种情况会明确报告，引导用户改用粘贴 Cookie。
-
-读不到绝不抛异常：返回空 cookie 字典 + 人类可读的原因，由调用方提示用户。
+读不到不抛异常：返回空 cookie 字典和可读的原因。
 """
 
 from __future__ import annotations

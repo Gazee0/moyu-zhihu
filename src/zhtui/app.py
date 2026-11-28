@@ -26,7 +26,6 @@ from .render import inline
 from .session import Session, clear_session, load_session
 from .theme import THEMES
 from .ui.home import HomeScreen
-from .ui.login import LoginScreen
 
 PROJECT_HINT = "https://github.com/edy/zhtui"
 
@@ -82,8 +81,7 @@ class ZhtuiApp(App):
     SUB_TITLE = "摸鱼版"
 
     CSS = """
-    /* App 自己也别铺底色（Textual 默认会用 $background 铺满），
-       这样整块界面完全交给终端背景 */
+    /* App / Screen 都不铺底色，界面直接用终端自己的背景 */
     App {
         background: transparent;
     }
@@ -101,8 +99,7 @@ class ZhtuiApp(App):
         scrollbar-color-active: $accent;
         scrollbar-background: transparent;
     }
-    /* 先把所有填充背景去掉（包括 Textual 自带的 Footer / 弹层遮罩 / 悬浮高亮），
-       需要灰底的区块之后再单独加回来 */
+    /* Textual 自带的填充背景（Footer、弹层遮罩、悬浮高亮）也清掉 */
     Footer { background: transparent; }
     ModalScreen { background: transparent; }
     ListItem.-hovered { background: transparent; }
@@ -128,8 +125,10 @@ class ZhtuiApp(App):
     #list-feed { display: none; }
     /* Label 默认按内容撑宽，必须钉成 100% 才会按列表宽度换行 */
     #list-feed Label, #list-hot Label { width: 100%; text-wrap: nowrap; }
+    #answers Label, #comments Label, #settings Label, #login-methods Label { width: 100%; }
     /* 选中项不用整行底色，统一用左侧竖线 */
-    #list-feed ListItem, #list-hot ListItem {
+    #list-feed ListItem, #list-hot ListItem, #answers ListItem, #comments ListItem,
+    #settings ListItem, #login-methods ListItem {
         background: transparent;
         border-left: blank $surface;
         padding-left: 1;
@@ -140,11 +139,15 @@ class ZhtuiApp(App):
     #list-feed ListItem:last-child,
     #answers ListItem:last-child,
     #comments ListItem:last-child { margin-bottom: 0; }
-    #list-feed ListItem.-highlight, #list-hot ListItem.-highlight {
+    #list-feed ListItem.-highlight, #list-hot ListItem.-highlight,
+    #answers ListItem.-highlight, #comments ListItem.-highlight,
+    #settings ListItem.-highlight, #login-methods ListItem.-highlight {
         background: transparent;
         border-left: heavy $primary;
     }
-    #list-feed ListItem.-highlight Label, #list-hot ListItem.-highlight Label {
+    #list-feed ListItem.-highlight Label, #list-hot ListItem.-highlight Label,
+    #answers ListItem.-highlight Label, #comments ListItem.-highlight Label,
+    #settings ListItem.-highlight Label, #login-methods ListItem.-highlight Label {
         background: transparent;
     }
     #preview {
@@ -195,26 +198,7 @@ class ZhtuiApp(App):
         background: transparent;
         background-tint: $foreground 0%;
     }
-    #answers Label { width: 100%; }
     /* 选中项不再整行铺主色：只用左侧竖线提示 */
-    #answers ListItem {
-        background: transparent;
-        border-left: blank $surface;
-        padding-left: 1;
-    }
-    #answers ListItem.-highlight {
-        background: transparent;
-        border-left: heavy $primary;
-    }
-    #answers ListItem.-highlight Label {
-        background: transparent;
-    }
-    #reader-status {
-        height: 1;
-        padding: 0 1;
-        background: transparent;
-        color: $text-muted;
-    }
     /* 文章阅读页 */
     #article { height: 1fr; }
     #article-header {
@@ -227,11 +211,6 @@ class ZhtuiApp(App):
     /* 老板键的掩护页：整块都是日志，没有边框和底栏 */
     #boss-log {
         height: 1fr;
-        padding: 0 1;
-        color: $text-muted;
-    }
-    #article-status {
-        height: 1;
         padding: 0 1;
         color: $text-muted;
     }
@@ -255,36 +234,6 @@ class ZhtuiApp(App):
         background: transparent;
         background-tint: $foreground 0%;
     }
-    #settings Label { width: 100%; }
-    #settings ListItem {
-        background: transparent;
-        border-left: blank $surface;
-        padding-left: 1;
-    }
-    #settings ListItem.-highlight {
-        background: transparent;
-        border-left: heavy $primary;
-    }
-    #settings-status { height: 1; padding: 0 1; }
-    #comments Label { width: 100%; }
-    #comments ListItem {
-        background: transparent;
-        border-left: blank $surface;
-        padding-left: 1;
-    }
-    #comments ListItem.-highlight {
-        background: transparent;
-        border-left: heavy $primary;
-    }
-    #comments ListItem.-highlight Label {
-        background: transparent;
-    }
-    #comments-status {
-        height: 1;
-        padding: 0 1;
-        background: transparent;
-        color: $text-muted;
-    }
     #login {
         height: 1fr;
         padding: 0 1;
@@ -301,18 +250,6 @@ class ZhtuiApp(App):
         background: transparent;
         background-tint: $foreground 0%;
     }
-    #login-methods ListItem {
-        background: transparent;
-        border-left: blank $surface;
-        padding-left: 1;
-    }
-    #login-methods:focus > ListItem.-highlight,
-    #login-methods ListItem.-highlight {
-        background: transparent;
-        border-left: heavy $primary;
-    }
-    #login-methods ListItem.-highlight Label { background: transparent; }
-    #login-methods Label { width: 100%; }
     #login-hint { color: $text-muted; dock: bottom; }
     #dialog-note { color: $text-muted; margin-bottom: 1; }
     #cookie-input { border: tall $primary; }

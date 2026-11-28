@@ -1,14 +1,7 @@
 """知乎富文本 HTML → Rich Text。
 
-知乎正文是一堆 <p>/<figure>/<blockquote>/<ul>/<li>/<span data-tex>/<img> 的组合。
-这里用 HTMLParser 一次扫描，直接产出带样式的 Text：
-
-- 段落、标题、列表、引用、代码块、表格按块级处理，块之间留空行
-- 公式（span[data-tex]）用「…」包起来，斜体
-- 图片按"图片模式"输出占位：无图时只留一行链接
-- 外链还原（link.zhihu.com/?target=…）
-
-宽高/换行由调用方（Static）负责，这里只负责文本与样式。
+块级元素之间留空行；公式用「…」包起来；图片输出 [图片 N] 占位；
+外链还原成真实地址（含协议相对地址）。换行交给调用方。
 """
 
 from __future__ import annotations
@@ -136,7 +129,7 @@ def _without_bold(style: Style) -> Style:
 
 
 class _Renderer(HTMLParser):
-    def __init__(self, *, show_images: bool = False, emphasize: bool = True) -> None:
+    def __init__(self, *, emphasize: bool = True) -> None:
         super().__init__(convert_charrefs=True)
         self.text = Text()
         self.stack: list[tuple[str, Style]] = []
@@ -146,7 +139,6 @@ class _Renderer(HTMLParser):
         self.math_stack: list[bool] = []
         self.video_stack: list[bool] = []
         self.link_stack: list[tuple[int, str]] = []   # (锚文本起点, href)
-        self.show_images = show_images
         self.emphasize = emphasize
         self.image_index = 0
 
@@ -356,13 +348,13 @@ class _Renderer(HTMLParser):
         self._write(data)
 
 
-def render(html: str, *, show_images: bool = False, emphasize: bool = True) -> Text:
+def render(html: str, *, emphasize: bool = True) -> Text:
     """把知乎富文本 HTML 转成 Text。
 
     `emphasize=False` 时不再给 b/strong/code/标题加粗：列表卡片里正文要和折叠态
     保持一致的字重，避免一按空格就整段变粗。
     """
-    parser = _Renderer(show_images=show_images, emphasize=emphasize)
+    parser = _Renderer(emphasize=emphasize)
     parser.feed(html or "")
     parser.close()
     text = parser.text

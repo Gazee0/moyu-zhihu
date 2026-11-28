@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from html import escape
 
 from rich.text import Text
 from textual import work
@@ -23,6 +23,7 @@ from ..api.endpoints import fetch_child_comments, fetch_comments_bulk
 from ..api.models import Comment
 from ..render import html as html_render
 from .avatar import avatar
+from .common import PageMixin, fmt_date
 from . import palette
 from .textfit import clip_display_lines
 
@@ -31,7 +32,7 @@ CONTENT_MAX_LINES = 5
 REPLY_MAX_LINES = 2
 
 
-class CommentsScreen(Screen):
+class CommentsScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape,b", "app.pop_screen", "返回"),
         Binding("enter", "toggle", "展开/收起", priority=True),
@@ -70,7 +71,7 @@ class CommentsScreen(Screen):
             yield Static(id="comments-header")
             yield ListView(id="comments")
         yield Static("", classes="gap")
-        yield Static(id="comments-status")
+        yield Static(id="statusbar")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -82,7 +83,7 @@ class CommentsScreen(Screen):
         width = max(20, self.size.width - 4)
         text = Text()
 
-        title = clip_display_lines(html_render.render(_escape(self.title or "(无标题)")), 1, width)
+        title = clip_display_lines(html_render.render(escape(self.title or "(无标题)")), 1, width)
         text.append_text(title)
         text.stylize(f"bold {palette.title(self.app)}", 0, len(text))
 
@@ -105,21 +106,21 @@ class CommentsScreen(Screen):
     def load(self) -> None:
         self.busy = True
         if not self.comments:
-            self._post(self.set_status, "加载中…")
+            self.post(self.set_status, "加载中…")
         try:
             comments, cursor, _total = fetch_comments_bulk(
                 self.app.api, self.aid, pages=BULK_PAGES, kind=self.kind
             )
         except AuthError:
-            self._post(self.app.require_login)
+            self.post(self.app.require_login)
             return
         except RiskBlocked as exc:
-            self._post(self.fail, f"触发了知乎风控：{exc}")
+            self.post(self.fail, f"触发了知乎风控：{exc}")
             return
         except ApiError as exc:
-            self._post(self.fail, f"加载失败：{exc}")
+            self.post(self.fail, f"加载失败：{exc}")
             return
-        self._post(self.apply, comments, cursor)
+        self.post(self.apply, comments, cursor)
 
     def apply(self, comments: list[Comment], cursor: str | None) -> None:
         self.busy = False
@@ -160,7 +161,7 @@ class CommentsScreen(Screen):
         meta = []
         if comment.votes:
             meta.append(f"▲{comment.votes}")
-        when = _fmt_time(comment.created)
+        when = fmt_date(comment.created)
         if when:
             meta.append(when)
         if comment.child_count > 0:
@@ -209,9 +210,6 @@ class CommentsScreen(Screen):
         tail = "  还有更多" if self.cursor else ""
         self.set_status(f"{len(self.comments)} 条评论{tail}")
 
-    def set_status(self, message: str, *, error: bool = False) -> None:
-        style = "bold red" if error else "dim"
-        self.query_one("#comments-status", Static).update(Text(message, style=style))
 
     def fail(self, message: str) -> None:
         self.busy = False
@@ -224,12 +222,12 @@ class CommentsScreen(Screen):
         try:
             replies, _cursor, _total = fetch_child_comments(self.app.api, cid, limit=20)
         except AuthError:
-            self._post(self.app.require_login)
+            self.post(self.app.require_login)
             return
         except (RiskBlocked, ApiError) as exc:
-            self._post(self.fail, f"回复加载失败：{exc}")
+            self.post(self.fail, f"回复加载失败：{exc}")
             return
-        self._post(self.apply_replies, cid, replies, _cursor, index)
+        self.post(self.apply_replies, cid, replies, _cursor, index)
 
     def update_comment_row(self, index: int) -> None:
         view = self.query_one("#comments", ListView)
@@ -277,9 +275,9 @@ class CommentsScreen(Screen):
                 self.app.api, cid, limit=20, cursor=cursor
             )
         except (AuthError, RiskBlocked, ApiError) as exc:
-            self._post(self.fail, f"回复加载失败：{exc}")
+            self.post(self.fail, f"回复加载失败：{exc}")
             return
-        self._post(self.apply_more_replies, cid, replies, next_cursor, index)
+        self.post(self.apply_more_replies, cid, replies, next_cursor, index)
 
     def apply_more_replies(
         self, cid: str, replies: list[Comment], cursor: str | None, index: int
@@ -329,9 +327,9 @@ class CommentsScreen(Screen):
 
             batch, next_cursor, _ = fetch_comments(self.app.api, self.aid, cursor=cursor)
         except (AuthError, RiskBlocked, ApiError) as exc:
-            self._post(self.fail, f"加载更多失败：{exc}")
+            self.post(self.fail, f"加载更多失败：{exc}")
             return
-        self._post(self.append_more, batch, next_cursor)
+        self.post(self.append_more, batch, next_cursor)
 
     def append_more(self, batch: list[Comment], cursor: str | None) -> None:
         self.busy = False
@@ -345,20 +343,3 @@ class CommentsScreen(Screen):
 
     # ---- worker 线程回主线程 ----
 
-    def _post(self, fn, *args) -> None:
-        if not self.is_mounted:
-            return
-        try:
-            self.app.call_from_thread(fn, *args)
-        except RuntimeError:
-            pass
-
-
-def _escape(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _fmt_time(ts: int) -> str:
-    if not ts:
-        return ""
-    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")

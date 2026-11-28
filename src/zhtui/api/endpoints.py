@@ -1,11 +1,11 @@
-"""业务接口：热榜（B2 第一条竖线），后续块继续往这里加。"""
+"""知乎接口封装：热榜、推荐、问答、评论、文章。"""
 
 from __future__ import annotations
 
 from typing import Any
 
 from .client import API_V4, BASE, ApiError, AuthError, Client, RiskBlocked
-from .models import Answer, Article, Author, Comment, FeedItem, HotItem, Question
+from .models import Answer, Article, Author, Comment, FeedItem, HotItem, Question, to_int
 
 HOT_RANK = f"{API_V4}/creators/rank/hot"
 HOT_BILLBOARD = f"{BASE}/api/v3/feed/topstory/hot-lists/total"
@@ -103,8 +103,8 @@ def fetch_answers(
         if meta and not question.title:
             question.title = str(meta.get("title") or "")
             question.detail_html = str(meta.get("detail") or "")
-            question.answer_count = _as_int(meta.get("answer_count"))
-            question.follower_count = _as_int(meta.get("follower_count"))
+            question.answer_count = to_int(meta.get("answer_count"))
+            question.follower_count = to_int(meta.get("follower_count"))
         answers.append(_answer_of(raw, qid=str(qid), question_title=question.title))
 
     paging = data.get("paging") if isinstance(data, dict) else None
@@ -112,7 +112,7 @@ def fetch_answers(
     # 回答总数：paging.totals 是权威值（网页上"共 N 个回答"就用它），
     # question.answer_count 有时不给，两个都拿不到就留在 0，界面只显示已加载数
     if isinstance(paging, dict):
-        question.answer_count = question.answer_count or _as_int(paging.get("totals"))
+        question.answer_count = question.answer_count or to_int(paging.get("totals"))
     return question, answers, has_more
 
 
@@ -130,10 +130,10 @@ def _answer_of(raw: dict, *, qid: str = "", question_title: str = "") -> Answer:
             headline=str(author.get("headline") or ""),
         ),
         content_html=str(raw.get("content") or ""),
-        votes=_as_int(raw.get("voteup_count")),
-        comments=_as_int(raw.get("comment_count")),
-        created=_as_int(raw.get("created_time")),
-        updated=_as_int(raw.get("updated_time")),
+        votes=to_int(raw.get("voteup_count")),
+        comments=to_int(raw.get("comment_count")),
+        created=to_int(raw.get("created_time")),
+        updated=to_int(raw.get("updated_time")),
     )
 
 
@@ -157,13 +157,6 @@ def fetch_article(client: Client, article_id: str) -> Article | None:
     """
     data = client.get(f"{ARTICLE_API}/{article_id}")
     return Article.from_raw(data, article_id) if isinstance(data, dict) else None
-
-
-def _as_int(value: Any) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return 0
 
 
 COMMENT_HEADERS = {
@@ -256,7 +249,7 @@ def _parse_comment_page(data: Any) -> tuple[list[Comment], str | None, int]:
     if isinstance(paging, dict) and not paging.get("is_end"):
         cursor = paging.get("next") or None
     counts = data.get("counts") if isinstance(data, dict) else None
-    total = _as_int(counts.get("total_counts")) if isinstance(counts, dict) else 0
+    total = to_int(counts.get("total_counts")) if isinstance(counts, dict) else 0
     return comments, cursor, total
 
 
@@ -275,9 +268,9 @@ def _comment_of(raw: dict[str, Any]) -> Comment:
         cid=str(raw.get("id") or ""),
         author=name,
         content_html=str(raw.get("content") or ""),
-        votes=_as_int(raw.get("like_count")) or _as_int(raw.get("vote_count")),
-        created=_as_int(raw.get("created_time")),
-        child_count=_as_int(raw.get("child_comment_count")),
+        votes=to_int(raw.get("like_count")) or to_int(raw.get("vote_count")),
+        created=to_int(raw.get("created_time")),
+        child_count=to_int(raw.get("child_comment_count")),
         reply_to=reply_to,
         reply_to_id=str(raw.get("reply_comment_id") or ""),
     )

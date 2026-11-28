@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
@@ -18,11 +16,12 @@ from ..api.models import Article, format_count
 from ..render import html as html_render
 from . import palette
 from .avatar import avatar
+from .common import PageMixin, fmt_date
 from .comments import CommentsScreen
 from .textfit import split_two_lines
 
 
-class ArticleScreen(Screen):
+class ArticleScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape,b", "app.pop_screen", "返回"),
         ("o", "open_browser", "浏览器"),
@@ -50,7 +49,7 @@ class ArticleScreen(Screen):
             with VerticalScroll(id="article-body"):
                 yield Static(id="article-content")
         yield Static("", classes="gap")
-        yield Static(id="article-status")
+        yield Static(id="statusbar")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -65,18 +64,18 @@ class ArticleScreen(Screen):
         try:
             article = fetch_article(self.app.api, self.article_id)
         except AuthError:
-            self._post(self.app.require_login)
+            self.post(self.app.require_login)
             return
         except RiskBlocked as exc:
-            self._post(self.fail, f"触发了知乎风控：{exc}")
+            self.post(self.fail, f"触发了知乎风控：{exc}")
             return
         except ApiError as exc:
-            self._post(self.fail, f"加载失败：{exc}")
+            self.post(self.fail, f"加载失败：{exc}")
             return
         if article is None:
-            self._post(self.fail, "加载失败：文章没有返回内容")
+            self.post(self.fail, "加载失败：文章没有返回内容")
             return
-        self._post(self.apply, article)
+        self.post(self.apply, article)
 
     def apply(self, article: Article) -> None:
         self.article = article
@@ -128,20 +127,13 @@ class ArticleScreen(Screen):
             parts.append(f"{format_count(article.comments)} 评论")
         # 网页上显示的是「编辑于 XXXX-XX-XX」，即 updated；没编辑过才退回发布时间
         if article.updated:
-            parts.append("编辑于 " + _fmt_time(article.updated))
+            parts.append("编辑于 " + fmt_date(article.updated))
         elif article.created:
-            parts.append("发布于 " + _fmt_time(article.created))
+            parts.append("发布于 " + fmt_date(article.created))
         return "  ".join(parts) if parts else "可滚动阅读"
 
     # ---- 交互 ----
 
-    def set_status(self, message: str, *, error: bool = False) -> None:
-        self.query_one("#article-status", Static).update(
-            Text(message, style="bold red" if error else "dim")
-        )
-
-    def fail(self, message: str) -> None:
-        self.set_status(message, error=True)
 
     def _body(self) -> VerticalScroll:
         return self.query_one("#article-body", VerticalScroll)
@@ -192,16 +184,3 @@ class ArticleScreen(Screen):
 
     # ---- worker 线程回主线程 ----
 
-    def _post(self, fn, *args) -> None:
-        if not self.is_mounted:
-            return
-        try:
-            self.app.call_from_thread(fn, *args)
-        except RuntimeError:
-            pass
-
-
-def _fmt_time(ts: int) -> str:
-    if not ts:
-        return ""
-    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")

@@ -31,7 +31,7 @@ def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _int(value: Any) -> int:
+def to_int(value: Any) -> int:
     try:
         return int(value)
     except (TypeError, ValueError):
@@ -58,15 +58,15 @@ class HotItem:
         if not isinstance(question, dict):
             return None
         reaction = raw.get("reaction") if isinstance(raw.get("reaction"), dict) else {}
-        pv = _int(reaction.get("new_pv"))
+        pv = to_int(reaction.get("new_pv"))
         heat = _text(raw.get("detail_text")) or (f"{format_count(pv)} 热度" if pv else "")
         item = cls(
             qid=str(question.get("id") or ""),
             title=_text(question.get("title")) or _text(question.get("highlight_title")),
             heat=heat,
             pv=pv,
-            answers=_int(reaction.get("new_answer_num")),
-            followers=_int(reaction.get("new_follow_num")),
+            answers=to_int(reaction.get("new_answer_num")),
+            followers=to_int(reaction.get("new_follow_num")),
         )
         return item if item.qid and item.title else None
 
@@ -102,8 +102,8 @@ class HotItem:
             qid=_qid_of(raw, target),
             title=title,
             heat=heat,
-            answers=_int(target.get("answer_count")) or _int(feed.get("answer_count")),
-            followers=_int(target.get("follower_count")),
+            answers=to_int(target.get("answer_count")) or to_int(feed.get("answer_count")),
+            followers=to_int(target.get("follower_count")),
             excerpt=excerpt,
             image_url=_text(area("image_area").get("url")),
         )
@@ -180,9 +180,9 @@ class FeedItem:
             title=title or _text(target.get("excerpt")) or "(无标题)",
             author=_text(author.get("name")) or "匿名用户",
             excerpt=_text(target.get("excerpt")) or _text(target.get("excerpt_new")),
-            votes=_int(target.get("voteup_count")),
-            comments=_int(target.get("comment_count")),
-            created=_int(target.get("created_time")),
+            votes=to_int(target.get("voteup_count")),
+            comments=to_int(target.get("comment_count")),
+            created=to_int(target.get("created_time")),
             image_url=_text(target.get("thumbnail")) or _text(target.get("image_url")),
             url=url,
             content_html=_text(target.get("content")),
@@ -265,9 +265,9 @@ class Article:
                 headline=_text(author.get("headline")),
             ),
             content_html=_text(raw.get("content")),
-            votes=_int(raw.get("voteup_count")),
-            comments=_int(raw.get("comment_count")),
-            created=_int(raw.get("created_time") or raw.get("created")),
-            updated=_int(raw.get("updated_time") or raw.get("updated")),
+            votes=to_int(raw.get("voteup_count")),
+            comments=to_int(raw.get("comment_count")),
+            created=to_int(raw.get("created_time") or raw.get("created")),
+            updated=to_int(raw.get("updated_time") or raw.get("updated")),
             url=f"https://zhuanlan.zhihu.com/p/{ident}",
         )

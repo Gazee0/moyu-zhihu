@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 
 from rich.cells import cell_len
@@ -23,6 +23,7 @@ from ..render import images, inline
 from . import palette
 from .article import ArticleScreen
 from .avatar import avatar
+from .common import PageMixin, fmt_clock
 from .reader import ReaderScreen
 from .textfit import clip_display_lines, split_two_lines
 
@@ -107,7 +108,7 @@ def row_from_feed(item: FeedItem) -> Row:
     )
 
 
-class HomeScreen(Screen):
+class HomeScreen(PageMixin, Screen):
     BINDINGS = [
         ("q", "app.quit", "退出"),
         ("question_mark", "app.help", "帮助"),
@@ -210,20 +211,14 @@ class HomeScreen(Screen):
         tabs.append(" 2 热榜 ", style=hot_style)
         self.query_one("#tabs", Static).update(tabs)
 
-    def set_status(self, message: str, *, error: bool = False) -> None:
-        style = "bold red" if error else "dim"
-        self.query_one("#statusbar", Static).update(Text(message, style=style))
-
-    def _stamp(self) -> str:
-        return datetime.now().strftime("%H:%M:%S")
 
     def refresh_status(self) -> None:
         """切标签/刷新后状态栏跟着当前数据源走。"""
         if self.mode == "hot":
-            self.set_status(f"热榜 {len(self.hot_rows)} 条  更新于 {self._stamp()}")
+            self.set_status(f"热榜 {len(self.hot_rows)} 条  更新于 {fmt_clock()}")
         else:
             self.set_status(
-                f"推荐 {len(self.feed_rows)} 条  更新于 {self._stamp()}"
+                f"推荐 {len(self.feed_rows)} 条  更新于 {fmt_clock()}"
             )
 
     # ---- 数据：热榜 ----
@@ -231,20 +226,20 @@ class HomeScreen(Screen):
     @work(thread=True, exclusive=True, group="hot")
     def load_hot(self) -> None:
         self.busy = True
-        self._post(self.set_status, "加载中…")
-        self._post(self.show_message, Text("加载中…", style="dim"))
+        self.post(self.set_status, "加载中…")
+        self.post(self.show_message, Text("加载中…", style="dim"))
         try:
             items = fetch_hot(self.app.api, limit=50)
         except AuthError:
-            self._post(self.app.require_login)
+            self.post(self.app.require_login)
             return
         except RiskBlocked as exc:
-            self._post(self.fail, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
+            self.post(self.fail_with_hint, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
             return
         except ApiError as exc:
-            self._post(self.fail, f"加载失败：{exc}", "按 r 重试")
+            self.post(self.fail_with_hint, f"加载失败：{exc}", "按 r 重试")
             return
-        self._post(self.apply_hot, [row_from_hot(i) for i in items])
+        self.post(self.apply_hot, [row_from_hot(i) for i in items])
 
     def apply_hot(self, rows: list[Row]) -> None:
         self.busy = False
@@ -258,7 +253,7 @@ class HomeScreen(Screen):
             return
         self.remove_class("feed-mode")
         self.fill_rows("hot", select=self.selection["hot"])
-        self.set_status(f"热榜 {len(rows)} 条  更新于 {self._stamp()}")
+        self.set_status(f"热榜 {len(rows)} 条  更新于 {fmt_clock()}")
 
     # ---- 数据：推荐 ----
 
@@ -266,9 +261,9 @@ class HomeScreen(Screen):
     def load_feed(self, next_url: str | None = None, pages: int = 1) -> None:
         """拉推荐。pages>1 用于首屏/刷新：第一页先上屏，第二页到了再追加。"""
         self.busy = True
-        self._post(self.set_status, "加载中…")
+        self.post(self.set_status, "加载中…")
         if not self.feed_rows:
-            self._post(self.show_message, Text("加载中…", style="dim"))
+            self.post(self.show_message, Text("加载中…", style="dim"))
 
         total_pages = max(1, pages)
         cursor = next_url
@@ -276,18 +271,18 @@ class HomeScreen(Screen):
             try:
                 items, cursor = fetch_recommend(self.app.api, next_url=cursor, limit=10)
             except AuthError:
-                self._post(self.app.require_login)
+                self.post(self.app.require_login)
                 return
             except RiskBlocked as exc:
-                self._post(self.fail, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
+                self.post(self.fail_with_hint, f"触发了知乎风控：{exc}", "稍后再试，或按 l 重新登录")
                 return
             except ApiError as exc:
-                self._post(self.fail, f"加载失败：{exc}", "按 r 重试")
+                self.post(self.fail_with_hint, f"加载失败：{exc}", "按 r 重试")
                 return
 
             # 后面还有页要拉时保持 busy，避免用户滚到底又触发一次续页
             more_pending = page + 1 < total_pages and bool(cursor)
-            self._post(
+            self.post(
                 self.apply_feed,
                 [row_from_feed(item) for item in items],
                 cursor,
@@ -356,11 +351,7 @@ class HomeScreen(Screen):
             self.update_preview(index)
 
     def _apply_highlight(self, mode: str, index: int) -> None:
-        """让 ListView 自己重新走一遍高亮，确保同一时刻只有一条被选中。
-
-        以前这里直接 set_class("-highlight")，绕过了 ListItem.highlighted 反应式：
-        手动打的类没人来清，列表再移动选中就会出现两条竖线。
-        """
+        """走 ListView 自身的高亮流程，保证同一时刻只有一条被选中。"""
         view = self.view(mode)
         if not view.children or not self.is_mounted:
             return
@@ -379,7 +370,7 @@ class HomeScreen(Screen):
             view.append(ListItem(Label(self._row_text(mode, start + offset, row, width))))
 
     def refresh_status_after_feed(self) -> None:
-        self.set_status(f"推荐 {len(self.feed_rows)} 条  更新于 {self._stamp()}")
+        self.set_status(f"推荐 {len(self.feed_rows)} 条  更新于 {fmt_clock()}")
 
     def list_width(self, mode: str) -> int:
         """列表可用宽度；视图刚切显示时 size 可能还是 0，用屏宽兜底。"""
@@ -573,7 +564,7 @@ class HomeScreen(Screen):
                 image.load()
         except Exception:
             return
-        self._post(self.apply_image, image, seq)
+        self.post(self.apply_image, image, seq)
 
     def apply_image(self, image, seq: int) -> None:
         if seq != self._preview_seq:
@@ -622,7 +613,7 @@ class HomeScreen(Screen):
     def show_message(self, message: Text) -> None:
         self.query_one("#preview-body", Static).update(message)
 
-    def fail(self, message: str, hint: str) -> None:
+    def fail_with_hint(self, message: str, hint: str) -> None:
         self.busy = False
         self.set_status(message, error=True)
         self.show_message(Text(f"{message}\n\n{hint}", style="dim"))
@@ -820,13 +811,6 @@ class HomeScreen(Screen):
 
     # ---- worker 线程回主线程 ----
 
-    def _post(self, fn, *args) -> None:
-        if not self.is_mounted:
-            return
-        try:
-            self.app.call_from_thread(fn, *args)
-        except RuntimeError:
-            pass
 
 
 def _image_class(protocol):
