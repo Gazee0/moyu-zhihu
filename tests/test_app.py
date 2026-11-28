@@ -106,3 +106,26 @@ def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
             assert "qid" not in preview
 
     asyncio.run(run())
+
+
+def test_help_lists_all_shortcuts() -> None:
+    """帮助里把各页面的快捷键都写全。"""
+    from textual.widgets import Static
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=None)
+        async with app.run_test(size=(100, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("question_mark")
+            for _ in range(30):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+            body = app.screen.query_one("#dialog-body Static", Static).content.plain
+            for text in (
+                "全局", "推荐 / 热榜", "阅读页", "文章页", "评论页", "设置", "登录",
+                "q", "?", "b", "1 / 2", "s", "⏎", "space", "o", "r / R",
+                "c", "t", "g / G", "Esc",
+            ):
+                assert text in body, f"帮助里缺少 {text!r}"
+
+    asyncio.run(go())

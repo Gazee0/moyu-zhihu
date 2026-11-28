@@ -41,20 +41,83 @@ class HelpScreen(ModalScreen):
         body = Text()
         body.append(f"知乎终端 zht   v{__version__}\n\n", style="bold")
 
-        body.append("快捷键\n", style="bold")
-        for keys, desc in (
-            ("1 / 2", "推荐 / 热榜"),
-            ("Enter", "打开阅读"),
-            ("c", "查看评论"),
-            ("v", "赞同"),
-            ("s", "设置"),
-            ("b", "老板键（再按一次回来）"),
-            ("r", "刷新"),
-            ("o", "浏览器打开"),
-            ("q", "退出"),
-        ):
-            body.append(f"  {keys:<10}", style="bold")
-            body.append(f"{desc}\n", style="dim")
+        body.append("快捷键\n\n", style="bold")
+        shortcuts = (
+            (
+                "全局",
+                (
+                    ("q", "退出"),
+                    ("?", "帮助"),
+                    ("b", "老板键（再按一次回来）"),
+                    ("1 / 2", "推荐 / 热榜"),
+                    ("s", "设置"),
+                ),
+            ),
+            (
+                "推荐 / 热榜",
+                (
+                    ("↑ ↓", "选择上一条 / 下一条"),
+                    ("⏎", "打开阅读"),
+                    ("space", "展开 / 收起（仅推荐）"),
+                    ("o", "浏览器打开"),
+                    ("r / R", "刷新"),
+                ),
+            ),
+            (
+                "阅读页",
+                (
+                    ("Esc", "返回"),
+                    ("↑ ↓", "选择上一条 / 下一条"),
+                    ("space", "展开 / 收起"),
+                    ("c", "评论"),
+                    ("o", "浏览器打开"),
+                    ("r / R", "刷新"),
+                ),
+            ),
+            (
+                "文章页",
+                (
+                    ("Esc", "返回"),
+                    ("↑ ↓", "上下滚动"),
+                    ("space / PgDn", "翻页"),
+                    ("g / G", "跳到顶部 / 底部"),
+                    ("c", "评论"),
+                    ("o", "浏览器打开"),
+                    ("r / R", "刷新"),
+                ),
+            ),
+            (
+                "评论页",
+                (
+                    ("Esc", "返回"),
+                    ("↑ ↓", "选择上一条 / 下一条"),
+                    ("space", "展开 / 收起回复"),
+                    ("t", "切换排序（默认 / 最新）"),
+                    ("o", "浏览器打开"),
+                    ("r / R", "刷新"),
+                ),
+            ),
+            (
+                "设置",
+                (
+                    ("Esc", "返回"),
+                    ("⏎ / space", "修改"),
+                ),
+            ),
+            (
+                "登录",
+                (
+                    ("⏎", "确认"),
+                    ("q", "退出"),
+                ),
+            ),
+        )
+        for group, items in shortcuts:
+            body.append(f"{group}\n", style="bold")
+            for keys, desc in items:
+                body.append(f"  {keys:<14}", style="bold")
+                body.append(f"{desc}\n", style="dim")
+            body.append("\n")
         body.append("\n提示：终端字号由终端模拟器控制，用 Cmd/Ctrl +/- 调整。\n", style="dim")
         body.append(f"图片：{inline.describe(inline.detect())}\n\n", style="dim")
 
@@ -266,7 +329,7 @@ class ZhtuiApp(App):
         padding: 1 2;
     }
     #dialog-title { text-style: bold; margin-bottom: 1; }
-    #dialog-body { height: auto; max-height: 24; }
+    #dialog-body { height: auto; max-height: 34; }
     #dialog-hint { color: $text-muted; margin-top: 1; }
     """
 
