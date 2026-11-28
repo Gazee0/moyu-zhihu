@@ -126,12 +126,15 @@ class ZhtuiApp(App):
     /* Label 默认按内容撑宽，必须钉成 100% 才会按列表宽度换行 */
     #list-feed Label, #list-hot Label { width: 100%; text-wrap: nowrap; }
     #answers Label, #comments Label, #settings Label, #login-methods Label { width: 100%; }
+    #list-feed Label, #list-hot Label, #answers Label, #comments Label,
+    #settings Label, #login-methods Label {
+        border-left: blank $surface;
+        padding-left: 1;
+    }
     /* 选中项不用整行底色，统一用左侧竖线 */
     #list-feed ListItem, #list-hot ListItem, #answers ListItem, #comments ListItem,
     #settings ListItem, #login-methods ListItem {
         background: transparent;
-        border-left: blank $surface;
-        padding-left: 1;
     }
     /* 条目间距用 margin（在边框外），选中竖线就不会把空行也包进去 */
     #list-feed ListItem, #answers ListItem, #comments ListItem { margin-bottom: 1; }
@@ -143,12 +146,12 @@ class ZhtuiApp(App):
     #answers ListItem.-highlight, #comments ListItem.-highlight,
     #settings ListItem.-highlight, #login-methods ListItem.-highlight {
         background: transparent;
-        border-left: heavy $primary;
     }
     #list-feed ListItem.-highlight Label, #list-hot ListItem.-highlight Label,
     #answers ListItem.-highlight Label, #comments ListItem.-highlight Label,
     #settings ListItem.-highlight Label, #login-methods ListItem.-highlight Label {
         background: transparent;
+        border-left: heavy $primary;
     }
     #preview {
         width: 1fr;

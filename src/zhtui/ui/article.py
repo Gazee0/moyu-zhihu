@@ -112,7 +112,7 @@ class ArticleScreen(PageMixin, Screen):
                 Text("(这篇没有正文)", style="dim")
             )
             return
-        body = html_render.render(article.content_html, emphasize=False)
+        body = html_render.render(article.content_html, emphasize=False, compact=True)
         body.stylize(palette.body(self.app))
         self.query_one("#article-content", Static).update(body)
 
