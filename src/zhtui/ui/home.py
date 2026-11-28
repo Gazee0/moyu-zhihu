@@ -765,7 +765,6 @@ class HomeScreen(PageMixin, Screen):
     def action_toggle(self) -> None:
         """推荐卡片展开/收起全文（正文已经在接口里，不用再请求）。"""
         if self.mode != "feed":
-            self.set_status("热榜没有可展开的内容")
             return
         lv = self.view()
         index = lv.index
@@ -806,6 +805,7 @@ class HomeScreen(PageMixin, Screen):
         self.mode = "hot"
         self.remove_class("feed-mode")
         self.render_tabs()
+        self._sync_space_binding()
         if self.hot_rows:
             # 等布局切完再排，宽度才准确
             self.call_after_refresh(self._show_mode, "hot")
@@ -820,10 +820,20 @@ class HomeScreen(PageMixin, Screen):
         self.add_class("feed-mode")
         self.hide_image()
         self.render_tabs()
+        self._sync_space_binding()
         if self.feed_rows:
             self.call_after_refresh(self._show_mode, "feed")
         else:
             self.load_feed(pages=FEED_INITIAL_PAGES)
+
+    def _sync_space_binding(self) -> None:
+        """热榜没有可展开的内容：space 不绑定，底栏也不显示。"""
+        visible = self.mode == "feed"
+        # 替换列表但保留键的位置，底栏顺序才不会乱；热榜里 show=False 直接隐藏
+        self._bindings.key_to_bindings["space"] = [
+            Binding("space", "toggle", "展开/收起", show=visible)
+        ]
+        self.refresh_bindings()
 
     def _show_mode(self, mode: str) -> None:
         rows = self.hot_rows if mode == "hot" else self.feed_rows
@@ -838,6 +848,7 @@ class HomeScreen(PageMixin, Screen):
             if mode == self.mode:
                 self.update_preview(index)
         self.refresh_status()
+        self._sync_space_binding()
         view = self.view(mode)
         view.focus()
         view.refresh(layout=True)

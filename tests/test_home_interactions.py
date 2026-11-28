@@ -148,3 +148,32 @@ def test_feed_index_is_left_aligned(monkeypatch: pytest.MonkeyPatch) -> None:
             assert labels[11].startswith("12 "), labels[11]
 
     asyncio.run(go())
+
+
+def test_hot_list_has_no_space_binding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """热榜没有可展开的内容：space 不显示，也不触发任何动作。"""
+    from textual.widgets import Footer
+
+    def footer_keys(app) -> list[str]:
+        return [c.key_display for c in app.screen.query_one(Footer).query("FooterKey")]
+
+    async def go() -> None:
+        app = make_app(monkeypatch)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            assert "space" in footer_keys(app)
+
+            await pilot.press("2")
+            await settle(pilot, 60)
+            assert "space" not in footer_keys(app), footer_keys(app)
+            before = app.screen.query_one("#statusbar").content.plain
+            await pilot.press("space")
+            await settle(pilot, 10)
+            assert app.screen.query_one("#statusbar").content.plain == before
+            assert app.screen.mode == "hot"
+
+            await pilot.press("1")
+            await settle(pilot, 60)
+            assert "space" in footer_keys(app)
+
+    asyncio.run(go())
