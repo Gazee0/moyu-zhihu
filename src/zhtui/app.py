@@ -41,7 +41,8 @@ class HelpScreen(ModalScreen):
         body = Text()
         body.append(f"知乎终端 zht   v{__version__}\n\n", style="bold")
 
-        body.append("快捷键\n\n", style="bold")
+        body.append("快捷键\n", style="bold")
+        body.append("（底栏只写简称，完整说明如下）\n\n", style="dim")
         # 每个键只出现一次，按用途写通用说明；具体页面各取所需
         for keys, desc in (
             ("q", "退出"),
@@ -49,14 +50,14 @@ class HelpScreen(ModalScreen):
             ("b", "老板键（再按一次回来）"),
             ("1 / 2 / 3", "关注 / 推荐 / 热榜"),
             ("↑ ↓", "上一条 / 下一条；文章页上下滚动"),
-            ("⏎", "打开 / 确认"),
-            ("space", "展开 / 收起；文章页翻页"),
+            ("⏎", "打开 / 确认 / 修改"),
+            ("space", "展开 / 收起；评论页展开全部；文章页翻页"),
             ("c", "评论"),
-            ("o", "浏览器打开"),
+            ("o", "用浏览器打开"),
             ("t", "切换排序（回答 / 评论）：默认 / 按时间"),
             ("r / R", "刷新"),
             ("g / G", "文章跳到顶部 / 底部"),
-            ("esc", "返回"),
+            ("esc", "返回上一页 / 关闭弹层"),
             ("s", "设置"),
         ):
             body.append(f"  {keys:<14}", style="bold")

@@ -38,11 +38,11 @@ REPLY_MAX_LINES = 2
 class CommentsScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "返回"),
-        Binding("space", "toggle", "展开/收起", priority=True),
+        Binding("space", "toggle", "展开", priority=True),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
-        ("t", "toggle_order", "切换排序"),
-        ("o", "open_browser", "浏览器打开"),
+        ("t", "toggle_order", "排序"),
+        ("o", "open_browser", "浏览器"),
     ]
 
     def __init__(

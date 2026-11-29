@@ -691,6 +691,68 @@ def test_first_page_shows_before_second_arrives(monkeypatch: pytest.MonkeyPatch)
     finally:
         release.set()
 
+
+def test_second_page_arriving_elsewhere_shows_on_return(monkeypatch: pytest.MonkeyPatch) -> None:
+    """首屏两页推荐：第二页在切到热榜后才到，切回推荐不能只剩第一页的 6 条。"""
+    import threading
+
+    from zhtui.app import ZhtuiApp
+
+    release = threading.Event()
+
+    def fetch(client, next_url=None, limit=10):
+        if next_url is None:
+            return _feed_page(1), "https://x/page2"
+        release.wait(5)  # 卡住第二页，留出切标签的时间
+        return _feed_page(7), None
+
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr("zhtui.ui.home.fetch_recommend", fetch)
+
+    async def go():
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 40)) as pilot:
+            feed = app.screen.query_one("#list-feed")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(feed.children) == 6:
+                    break
+            assert len(feed.children) == 6, "第一页应该先上屏"
+
+            # 第二页还卡着，先切到热榜
+            await pilot.press("3")
+            for _ in range(60):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if app.screen.mode == "hot":
+                    break
+            assert app.screen.mode == "hot"
+
+            release.set()
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(app.screen.feed_rows) == 12:
+                    break
+            assert len(app.screen.feed_rows) == 12, "第二页应该在后台收下"
+
+            # 切回推荐：两页 12 条都得在
+            await pilot.press("2")
+            for _ in range(150):
+                await pilot.pause()
+                await asyncio.sleep(0.02)
+                if len(feed.children) == 12:
+                    break
+            assert len(feed.children) == 12, "切回推荐不能只剩第一页的 6 条"
+            assert "推荐 12 条" in app.screen.query_one("#statusbar").content.plain
+
+    try:
+        asyncio.run(go())
+    finally:
+        release.set()
+
+
 def _feed_page(start: int, n: int = 6) -> list[FeedItem]:
     return [
         FeedItem.from_raw(

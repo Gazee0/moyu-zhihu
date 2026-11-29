@@ -25,7 +25,7 @@ from .textfit import split_two_lines
 class ArticleScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "返回"),
-        ("o", "open_browser", "浏览器打开"),
+        ("o", "open_browser", "浏览器"),
         ("c", "comments", "评论"),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),

@@ -145,10 +145,10 @@ class HomeScreen(PageMixin, Screen):
         Binding("3", "tab_hot", "热榜", show=False),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),   # 大写 R（开着大写锁/按住 Shift）也认
-        ("space", "toggle", "展开/收起"),
+        ("space", "toggle", "展开"),
         Binding("enter", "open", "打开", priority=True, key_display="⏎"),
         ("s", "app.settings", "设置"),
-        Binding("o", "open_browser", "浏览器打开", show=False),
+        Binding("o", "open_browser", "浏览器", show=False),
     ]
 
     def __init__(self) -> None:
@@ -524,7 +524,7 @@ class HomeScreen(PageMixin, Screen):
         self.set_timer(0.01, lambda: lv.refresh(layout=True))
 
     def _row_text(self, mode: str, index: int, row: Row, width: int, digits: int | None = None) -> Text:
-        """推荐用卡片（标题 + 作者 + 摘要/正文），热榜用三行紧凑样式。"""
+        """推荐用卡片（标题 + 作者 + 摘要/正文），热榜用紧凑样式（标题最多两行 + 热度）。"""
         if mode in ("feed", "follow"):
             return self._card_text(index, row, width)
         return self._hot_text(index, row, width, digits or self._index_digits(mode))
@@ -588,11 +588,13 @@ class HomeScreen(PageMixin, Screen):
         return text
 
     def _hot_text(self, index: int, row: Row, width: int, digits: int = 2) -> Text:
-        """序号 + 标题（最多两行）+ 一行元信息。"""
+        """序号 + 标题（最多两行）+ 热度（独占一行）。"""
         prefix = f"{index:>{digits}} "
         indent = " " * cell_len(prefix)
         inner = width - cell_len(prefix)
-        first, second = split_two_lines(row.title, inner)
+        # 热榜 Label 是 nowrap：行宽一旦超过控件宽度，Textual 会按整行宽度算高度，
+        # 多撑出一条空白行（标题像被"跳过一行"）。所以这里禁止标点悬挂出头。
+        first, second = split_two_lines(row.title, inner, hanging=False)
 
         heading = palette.title(self.app)
         muted = palette.body(self.app)
@@ -617,8 +619,20 @@ class HomeScreen(PageMixin, Screen):
         return text
 
     def on_resize(self, event) -> None:
-        if self.rows:
-            self.fill_rows(self.mode, select=self.selection[self.mode])
+        # 窗口变化后子控件的尺寸要等一帧才更新：稍后按新宽度把已有的列表重排一遍，
+        # 否则列表文字还是旧宽度，行会超出 Label 被撑出空白行
+        self.set_timer(0.05, self._reflow_after_resize)
+        # 布局偶尔更慢：再补一次，宽度没变时是空操作
+        self.set_timer(0.3, self._reflow_after_resize)
+
+    def _reflow_after_resize(self) -> None:
+        if not self.is_mounted or not self.app.session:
+            return
+        for mode in ("follow", "feed", "hot"):
+            if not self.rows_of(mode):
+                continue
+            if self._built_width.get(mode) != self.list_width(mode):
+                self.fill_rows(mode, select=self.selection.get(mode, 0))
 
     # ---- 预览 ----
 
@@ -968,14 +982,17 @@ class HomeScreen(PageMixin, Screen):
         visible = self.mode in ("feed", "follow")
         # 替换列表但保留键的位置，底栏顺序才不会乱；热榜里 show=False 直接隐藏
         self._bindings.key_to_bindings["space"] = [
-            Binding("space", "toggle", "展开/收起", show=visible)
+            Binding("space", "toggle", "展开", show=visible)
         ]
         self.refresh_bindings()
 
     def _show_mode(self, mode: str) -> None:
         rows = self.rows_of(mode)
-        if self._built_width.get(mode) != self.list_width(mode):
-            # 宽度变了（刚切显示、列数不同）才重排
+        view = self.view(mode)
+        # 隐藏期间加载的新数据不会更新列表控件（比如首屏第二页推荐在切到热榜后到达）：
+        # 切回来时 children 数量对不上就重排，别让列表停留在旧的一页上
+        if self._built_width.get(mode) != self.list_width(mode) or len(view.children) != len(rows):
+            # 宽度变了、或隐藏期间又加载了新数据（children 数量对不上）才重排
             self.fill_rows(mode, select=self.selection[mode])
         elif rows:
             # 宽度没变：直接复用已有列表，切标签不该再刷一遍
@@ -986,7 +1003,6 @@ class HomeScreen(PageMixin, Screen):
                 self.update_preview(index)
         self.refresh_status()
         self._sync_space_binding()
-        view = self.view(mode)
         view.focus()
         view.refresh(layout=True)
 

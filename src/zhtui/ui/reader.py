@@ -29,12 +29,12 @@ PAGE_SIZE = 10
 class ReaderScreen(PageMixin, Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "返回"),
-        ("space", "toggle", "展开/收起"),
-        ("o", "open_browser", "浏览器打开"),
+        ("space", "toggle", "展开"),
+        ("o", "open_browser", "浏览器"),
         ("r", "reload", "刷新"),
         Binding("R", "reload", show=False),
         ("c", "comments", "评论"),
-        ("t", "toggle_sort", "切换排序"),
+        ("t", "toggle_sort", "排序"),
     ]
 
     def __init__(self, qid: str, title: str = "", focus: Answer | None = None) -> None:

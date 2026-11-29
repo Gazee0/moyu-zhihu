@@ -98,8 +98,10 @@ def test_home_renders_hot_list(monkeypatch: pytest.MonkeyPatch) -> None:
             assert len(children) == 2
             # 长标题：两行标题 + 一行热度 = 3 行
             assert children[0].size.height == 3, "长标题应占三行（含热度行）"
-            # 短标题：一行标题 + 一行热度 = 2 行
+            # 短标题：一行标题 + 一行热度（热度独占一行）= 2 行
             assert children[1].size.height == 2, "短标题应占两行"
+            short = children[1].query_one("Label").content.plain.split("\n")
+            assert short[-1].strip() == "9800 热度", "热度应单独占一行"
             preview = app.screen.query_one("#preview-body").content.plain
             assert "如何看待上海一女教师" in preview
             assert "1.2万 热度" in preview
@@ -125,5 +127,8 @@ def test_help_lists_each_shortcut_once() -> None:
                 count = body.count("  " + keys + " ")
                 assert count == 1, f"{keys!r} 应只出现一次，实际 {count}"
             assert "全局" not in body, "不应该再按页面分组"
+            # 底栏用简称，完整说明留在帮助里
+            for full in ("打开 / 确认 / 修改", "评论页展开全部", "用浏览器打开", "返回上一页 / 关闭弹层"):
+                assert full in body, f"帮助里应有完整说明：{full}"
 
     asyncio.run(go())
