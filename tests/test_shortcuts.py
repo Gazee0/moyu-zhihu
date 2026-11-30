@@ -213,3 +213,93 @@ def test_footer_labels_are_short(monkeypatch: pytest.MonkeyPatch) -> None:
                 assert cell_len(label) <= 6, f"底栏说明最多 3 个字：{chunk!r}"
 
     asyncio.run(go())
+
+
+def test_footer_entries_are_clickable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """点底栏任意一项都等于按对应的键；设置、刷新、帮助、打开都走通。"""
+    from rich.cells import cell_len
+
+    from zhtui.app import HelpScreen, ZhtuiApp
+    from zhtui.api.models import FeedItem
+    from zhtui.ui.home import HomeScreen
+    from zhtui.ui.reader import ReaderScreen
+    from zhtui.ui.settings import SettingsScreen
+    from zhtui.ui.shortcuts import ShortcutBar
+
+    feed_item = FeedItem.from_raw(
+        {
+            "target": {
+                "type": "answer",
+                "id": 1,
+                "excerpt": "摘要",
+                "content": "<p>正文</p>",
+                "author": {"name": "作者"},
+                "question": {"id": 1, "title": "标题"},
+            }
+        }
+    )
+    calls: list[str | None] = []
+
+    def fetch(client, next_url=None, limit=10):
+        calls.append(next_url)
+        return ([feed_item], None) if next_url is None else ([], None)
+
+    monkeypatch.setattr("zhtui.app.Client", FakeClient)
+    monkeypatch.setattr("zhtui.ui.home.fetch_hot", lambda client, limit=50: [])
+    monkeypatch.setattr("zhtui.ui.home.fetch_recommend", fetch)
+    monkeypatch.setattr(
+        "zhtui.ui.reader.fetch_answers",
+        lambda client, qid, **kwargs: (Question(qid="1", title="问题", answer_count=0), [], False),
+    )
+
+    def hit(bar, part: str) -> int:
+        """返回某个动作在底栏里的点击列（取命中区中间）。"""
+        for start, end, action, _namespace in bar._hits:
+            if part in action:
+                return (start + end) // 2
+        raise AssertionError(f"底栏没有 {part!r}：{bar.content.plain!r}")
+
+    async def go() -> None:
+        app = ZhtuiApp(config=Config(), session=Session(cookies={"z_c0": "1"}, user={"name": "小明"}))
+        async with app.run_test(size=(100, 30)) as pilot:
+            await settle(pilot)
+            bar = app.screen.query_one(ShortcutBar)
+            text = bar.content.plain
+            assert bar.keys, "底栏应该有按键"
+            assert len(bar._hits) == len(bar.keys)
+            for start, end, action, _namespace in bar._hits:
+                assert 0 <= start < end <= cell_len(text), (start, end, text)
+                assert action
+
+            # 点 s：进设置页
+            await pilot.click(ShortcutBar, offset=(hit(bar, "settings"), 0))
+            await settle(pilot)
+            assert isinstance(app.screen, SettingsScreen), type(app.screen)
+
+            # 点 esc：返回
+            await pilot.press("escape")
+            await settle(pilot)
+            assert isinstance(app.screen, HomeScreen)
+
+            # 点 r：重新拉推荐
+            bar = app.screen.query_one(ShortcutBar)
+            before = len(calls)
+            await pilot.click(ShortcutBar, offset=(hit(bar, "reload"), 0))
+            await settle(pilot)
+            assert len(calls) > before, "点刷新应该重新请求"
+
+            # 点 ?：打开帮助
+            bar = app.screen.query_one(ShortcutBar)
+            await pilot.click(ShortcutBar, offset=(hit(bar, "help"), 0))
+            await settle(pilot)
+            assert isinstance(app.screen, HelpScreen)
+            await pilot.press("escape")
+            await settle(pilot)
+
+            # 点 ⏎：打开当前条目的阅读页
+            bar = app.screen.query_one(ShortcutBar)
+            await pilot.click(ShortcutBar, offset=(hit(bar, "open"), 0))
+            await settle(pilot)
+            assert isinstance(app.screen, ReaderScreen), type(app.screen)
+
+    asyncio.run(go())
